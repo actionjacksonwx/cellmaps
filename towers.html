@@ -56,11 +56,39 @@
       border: 1px solid rgba(255,255,255,0.85); box-sizing: border-box;
     }
 
+    /* Subordinate small-cell markers */
+    .small-cell-dot {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 12px; height: 12px; border-radius: 3px;
+      transform: translate(-50%, -50%);
+      border: 1px solid rgba(255, 255, 255, 0.78);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+      box-sizing: border-box;
+    }
+    .small-cell-strip {
+      display: inline-flex; align-items: center; gap: 1px;
+      transform: translate(-50%, -50%);
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+    }
+    .small-cell-chip {
+      color: #fff; font-size: 8px; font-weight: 700; line-height: 1;
+      padding: 1px 3px; border-radius: 2px; border: 1px solid rgba(255, 255, 255, 0.78);
+    }
+    .small-cell-icon {
+      width: 14px; height: 14px; object-fit: contain;
+      background: #fff; border-radius: 2px; padding: 1px;
+      border: 1px solid rgba(255, 255, 255, 0.78); box-sizing: border-box;
+    }
+
     .status-future { opacity: 0.88; border-style: dashed !important; border-color: #fbbf24 !important; }
     .status-decommissioned { opacity: 0.48; border-style: dotted !important; border-color: #9ca3af !important; }
 
     .legend-row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
     .legend-emoji { width: 26px; text-align: center; font-size: 13px; line-height: 1.2; }
+    .legend-sc-dot {
+      display: inline-block; width: 12px; height: 12px; border-radius: 3px;
+      margin: 0 7px; background: #64748b; border: 1px solid #334155; box-sizing: border-box;
+    }
     .legend-icon {
       width: 18px; height: 18px; object-fit: contain;
       background: #fff; border-radius: 2px; padding: 1px; box-sizing: border-box;
@@ -78,6 +106,11 @@
     .status-active { background: #16a34a; }
     .status-future { background: #d97706; }
     .status-decommissioned { background: #6b7280; }
+    .type-pill {
+      display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase;
+      padding: 1px 5px; border-radius: 3px; background: #334155; color: #fff;
+      margin-left: 4px; vertical-align: middle;
+    }
   </style>
 </head>
 <body>
@@ -86,6 +119,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
     const BADGE_ZOOM_THRESHOLD = 13;
+    const SMALL_CELL_ICON_ZOOM_THRESHOLD = 14;
 
     const map = L.map('map').setView([32.2988, -90.1848], 8);
 
@@ -172,10 +206,71 @@
       return img;
     }
 
+    function createSmallCellIcon(tower, zoom, statusClass) {
+      const matches = TOWER_TYPES.filter(t => isTrue(tower[t.key]));
+
+      if (zoom < SMALL_CELL_ICON_ZOOM_THRESHOLD) {
+        if (matches.length === 1) {
+          const dot = document.createElement('div');
+          dot.className = `small-cell-dot ${statusClass}`.trim();
+          dot.style.background = matches[0].color;
+          dot.title = `${matches[0].name} small cell`;
+          return L.divIcon({ className: '', html: dot, iconSize: [0, 0], popupAnchor: [0, -8] });
+        }
+
+        const strip = document.createElement('div');
+        strip.className = `small-cell-strip ${statusClass}`.trim();
+        const list = matches.length ? matches : [{ label: 'SC', color: '#64748b', name: 'Small Cell' }];
+        list.forEach(t => {
+          const chip = document.createElement('span');
+          chip.className = 'small-cell-chip';
+          chip.style.background = t.color;
+          chip.title = `${t.name} small cell`;
+          chip.textContent = t.label[0];
+          strip.appendChild(chip);
+        });
+        return L.divIcon({ className: '', html: strip, iconSize: [0, 0], popupAnchor: [0, -8] });
+      }
+
+      const strip = document.createElement('div');
+      strip.className = `small-cell-strip ${statusClass}`.trim();
+      const list = matches.length ? matches : [{ label: 'SC', color: '#64748b', name: 'Small Cell' }];
+      list.forEach(t => {
+        if (t.icon) {
+          const img = document.createElement('img');
+          img.className = `small-cell-icon ${statusClass}`.trim();
+          img.src = t.icon;
+          img.alt = t.label;
+          img.title = `${t.name} small cell`;
+          img.addEventListener('error', () => {
+            const chip = document.createElement('span');
+            chip.className = 'small-cell-chip';
+            chip.style.background = t.color;
+            chip.title = `${t.name} small cell`;
+            chip.textContent = t.label;
+            img.replaceWith(chip);
+          }, { once: true });
+          strip.appendChild(img);
+        } else {
+          const chip = document.createElement('span');
+          chip.className = 'small-cell-chip';
+          chip.style.background = t.color;
+          chip.title = `${t.name} small cell`;
+          chip.textContent = t.label;
+          strip.appendChild(chip);
+        }
+      });
+      return L.divIcon({ className: '', html: strip, iconSize: [0, 0], popupAnchor: [0, -10] });
+    }
+
     function createTowerIcon(tower, zoom) {
       const status = (tower.status || 'Active').trim().toLowerCase();
       const statusClass = status === 'future' ? 'status-future'
                         : status === 'decommissioned' ? 'status-decommissioned' : '';
+
+      if (isTrue(tower.small_cell)) {
+        return createSmallCellIcon(tower, zoom, statusClass);
+      }
 
       if (zoom < BADGE_ZOOM_THRESHOLD) {
         const { emoji, cls } = getPriorityEmojiMeta(tower);
@@ -221,19 +316,23 @@
                    : status.toLowerCase() === 'decommissioned' ? 'status-decommissioned'
                    : 'status-active';
 
+      const smallCellTag = isTrue(tower.small_cell)
+        ? '<span class="type-pill">Small Cell</span>'
+        : '';
+
       const tenants = TOWER_TYPES
         .filter(t => isTrue(tower[t.key]))
         .map(t => t.name);
 
       const lines = [];
-      lines.push(`<b>On Tower:</b> ${tenants.length ? tenants.join(', ') : 'None listed'}`);
+      lines.push(`<b>On Site:</b> ${tenants.length ? tenants.join(', ') : 'None listed'}`);
       if (tower.year) lines.push(`<b>Year Built:</b> ${tower.year}`);
       if (tower.owner) lines.push(`<b>Owner:</b> ${tower.owner}`);
       if (tower.description) lines.push(`<b>Notes:</b> ${tower.description}`);
 
       const title = tower.city_detail ? `${tower.city} — ${tower.city_detail}` : tower.city;
       return `
-        <div class="popup-title">${title} <span class="status-badge ${sClass}">${status}</span></div>
+        <div class="popup-title">${title} <span class="status-badge ${sClass}">${status}</span>${smallCellTag}</div>
         <div class="popup-meta">${lines.join('<br>')}</div>
       `;
     }
@@ -338,6 +437,15 @@
         row.append(iconSpan, textSpan);
         div.appendChild(row);
       });
+
+      const scRow = document.createElement('div');
+      scRow.className = 'legend-row';
+      const scDot = document.createElement('span');
+      scDot.className = 'legend-sc-dot';
+      const scText = document.createElement('span');
+      scText.textContent = 'Small Cell';
+      scRow.append(scDot, scText);
+      div.appendChild(scRow);
 
       div.appendChild(document.createElement('hr'));
 
