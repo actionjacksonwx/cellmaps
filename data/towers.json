@@ -1,1 +1,42 @@
-
+[
+  {
+    "city": "Utica, MS",
+    "city_detail": "Tom Collins",
+    "lat": 32.13503,
+    "lon": -90.59692,
+    "status": "Active",
+    "TV": "",
+    "radio": "",
+    "longlines": "",
+    "AT&T": "",
+    "C-Spire": "",
+    "MSWIN": "",
+    "Pine Belt": "",
+    "SouthernLinc": "",
+    "T-Mobile": "",
+    "Verizon": "TRUE",
+    "year": 1996,
+    "owner": "Alltel Corporation",
+    "description": "FCC Reg 1002858/JACKSON CELLULAR TELEPHONE COMPANY INC DBA = CENTURY CELLUNET"
+  },
+  {
+    "city": "Jackson, MS",
+    "city_detail": "Ridgewood/Atkins",
+    "lat": 32.38519,
+    "lon": -90.14105,
+    "status": "Active",
+    "TV": "",
+    "radio": "",
+    "longlines": "",
+    "AT&T": "TRUE",
+    "C-Spire": "TRUE",
+    "MSWIN": "",
+    "Pine Belt": "",
+    "SouthernLinc": "",
+    "T-Mobile": "TRUE",
+    "Verizon": "",
+    "year": 1996,
+    "owner": "City of Jackson, MS",
+    "description": "FCC Reg 1003650/INTERCEL INC"
+  }
+]
