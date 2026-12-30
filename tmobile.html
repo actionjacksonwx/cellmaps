@@ -6,11 +6,17 @@
   <title>T-Mobile Cell Sites</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    html, body { margin: 0; padding: 0; height: 100%; font-family: system-ui, -apple-system, sans-serif; }
+    html, body { margin: 0; padding: 0; height: 100%; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; }
     #map { width: 100%; height: 100%; }
+
+    /* Dark-styled OSM tiles without requiring a CARTO API key */
+    .leaflet-tile-pane.dark-tiles .leaflet-layer {
+      filter: invert(100%) hue-rotate(180deg) brightness(0.88) contrast(1.08) saturate(0.75);
+    }
+
     .panel {
       background: #fff; padding: 10px 14px; border-radius: 6px;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.25); font-size: 13px; line-height: 1.5;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35); font-size: 13px; line-height: 1.5;
     }
     .panel label { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
     .panel hr { border: 0; border-top: 1px solid #e5e7eb; margin: 8px 0; }
@@ -36,29 +42,31 @@
   <script>
     const map = L.map('map').setView([32.2988, -90.1848], 8);
 
-    // Basemaps (Hybrid defaults ON)
-    const satelliteLayer = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      { attribution: 'Tiles © Esri', maxZoom: 19 }
-    );
-    const labelsOverlay = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',
-      { attribution: '© CARTO', subdomains: 'abcd', maxZoom: 19, pane: 'overlayPane' }
-    );
-    const hybridLayer = L.layerGroup([satelliteLayer, labelsOverlay]).addTo(map);
-
-    const streetLayer = L.tileLayer(
+    const darkOsmLayer = L.tileLayer(
       'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
       { attribution: '© OpenStreetMap contributors', maxZoom: 19 }
-    );
+    ).addTo(map);
+
     const satelliteOnlyLayer = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       { attribution: 'Tiles © Esri', maxZoom: 19 }
     );
 
+    const streetLayer = L.tileLayer(
+      'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      { attribution: '© OpenStreetMap contributors', maxZoom: 19 }
+    );
+
+    const tilePane = map.getPane('tilePane');
+    function syncTileTheme(layer) {
+      if (layer === darkOsmLayer) tilePane.classList.add('dark-tiles');
+      else tilePane.classList.remove('dark-tiles');
+    }
+    syncTileTheme(darkOsmLayer);
+
     L.control.layers(
       {
-        'Hybrid (Satellite + Labels)': hybridLayer,
+        'Dark Map (Labels)': darkOsmLayer,
         'Satellite Only': satelliteOnlyLayer,
         'Street Map': streetLayer
       },
@@ -66,10 +74,12 @@
       { position: 'topleft' }
     ).addTo(map);
 
+    map.on('baselayerchange', (e) => syncTileTheme(e.layer));
+
     const COLORS = {
-      low: '#2563eb',   // Outer ring: Low Band
-      mid: '#e20074',   // Middle ring: Mid Band
-      high: '#f59e0b'   // Center dot: High Band
+      low: '#ff65b0',   // Outer ring: Low Band
+      mid: '#ff3b9e',   // Middle ring: Mid Band
+      high: '#96004e'   // Center dot: High Band
     };
 
     const isTrue = (val) => val === true || String(val).trim().toLowerCase() === 'true';
@@ -84,21 +94,23 @@
       const hasHigh = isTrue(site.high_band);
 
       const status = (site.status || 'Active').trim().toLowerCase();
-      let outerStroke = '#ffffff';
+      let outerStroke = 'rgba(255,255,255,0.28)';
+      let outerStrokeWidth = 1;
       let outerDash = '';
       let opacity = '1';
 
       if (status === 'future') {
-        outerStroke = '#111827';
+        outerStroke = '#fbbf24';
+        outerStrokeWidth = 1.4;
         outerDash = 'stroke-dasharray="3,2"';
-        opacity = '0.88';
+        opacity = '0.9';
       } else if (status === 'decommissioned') {
-        outerStroke = '#374151';
+        outerStroke = '#9ca3af';
+        outerStrokeWidth = 1.2;
         outerDash = 'stroke-dasharray="2,2"';
-        opacity = '0.5';
+        opacity = '0.48';
       }
 
-      // Build concentric circles from outermost to innermost
       const tiers = [];
       if (hasLow) tiers.push(COLORS.low);
       if (hasMid) tiers.push(COLORS.mid);
@@ -106,24 +118,24 @@
       if (tiers.length === 0) tiers.push('#6b7280');
 
       const radiiByCount = {
-        1: [10],
-        2: [12, 6.5],
-        3: [13, 8.8, 4.4]
+        1: [11],
+        2: [12.5, 6.8],
+        3: [13.5, 9, 4.5]
       };
       const radii = radiiByCount[tiers.length];
 
       const circles = tiers.map((color, idx) => {
         const r = radii[idx];
         const isOuter = idx === 0;
-        const stroke = isOuter ? outerStroke : '#ffffff';
-        const strokeWidth = isOuter ? 2.2 : 1.3;
+        const stroke = isOuter ? outerStroke : 'rgba(15,23,42,0.22)';
+        const strokeWidth = isOuter ? outerStrokeWidth : 0.75;
         const dash = isOuter ? outerDash : '';
         return `<circle cx="16" cy="16" r="${r}" fill="${color}" stroke="${stroke}" stroke-width="${strokeWidth}" ${dash} />`;
       }).join('');
 
       return L.divIcon({
         className: '',
-        html: `<svg width="32" height="32" viewBox="0 0 32 32" style="display:block; opacity:${opacity}; filter:drop-shadow(0 1px 2px rgba(0,0,0,0.45));">${circles}</svg>`,
+        html: `<svg width="32" height="32" viewBox="0 0 32 32" style="display:block; opacity:${opacity}; filter:drop-shadow(0 1px 2px rgba(0,0,0,0.55));">${circles}</svg>`,
         iconSize: [32, 32],
         iconAnchor: [16, 16],
         popupAnchor: [0, -14]
@@ -215,12 +227,12 @@
       const div = L.DomUtil.create('div', 'panel');
       div.innerHTML = `
         <strong>Concentric Bands</strong><br>
-        <span class="ring-icon" style="background:${COLORS.low}; border:2px solid #1e3a8a;"></span> Low (Outer)<br>
-        <span class="ring-icon" style="background:${COLORS.mid}; border:2px solid #831843;"></span> Mid (Middle)<br>
-        <span class="ring-icon" style="background:${COLORS.high}; border:2px solid #92400e;"></span> High (Center)<br>
+        <span class="ring-icon" style="background:${COLORS.low};"></span> Low (Outer)<br>
+        <span class="ring-icon" style="background:${COLORS.mid};"></span> Mid (Middle)<br>
+        <span class="ring-icon" style="background:${COLORS.high};"></span> High (Center)<br>
         <hr>
-        <span class="ring-icon" style="background:#fff; border:2px dashed #111827;"></span> Future<br>
-        <span class="ring-icon" style="background:#d1d5db; border:2px dotted #374151;"></span> Decommissioned
+        <span class="ring-icon" style="background:#111827; border:1.5px dashed #fbbf24;"></span> Future<br>
+        <span class="ring-icon" style="background:#374151; border:1.5px dotted #9ca3af;"></span> Decommissioned
       `;
       return div;
     };
