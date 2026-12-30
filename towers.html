@@ -173,6 +173,12 @@
       { key: 'Verizon',      label: 'VZW', color: '#cd040b', name: 'Verizon',       icon: 'icons/verizon.png' }
     ];
 
+    const FORMER_CARRIERS = [
+      { key: 'former Sprint',  label: 'Sprint',         id: 'chk-former-sprint' },
+      { key: 'former Nextel',  label: 'Nextel',         id: 'chk-former-nextel' },
+      { key: 'former Boost',   label: 'Boost Infinite', id: 'chk-former-boost' }
+    ];
+
     const CELLULAR_KEYS = ['AT&T', 'C-Spire', 'MSWIN', 'Pine Belt', 'SouthernLinc', 'T-Mobile', 'Verizon'];
 
     function getPriorityEmojiMeta(tower) {
@@ -324,8 +330,15 @@
         .filter(t => isTrue(tower[t.key]))
         .map(t => t.name);
 
+      const formerMatches = FORMER_CARRIERS
+        .filter(f => isTrue(tower[f.key]))
+        .map(f => f.label);
+
       const lines = [];
       lines.push(`<b>On Site:</b> ${tenants.length ? tenants.join(', ') : 'None listed'}`);
+      if (formerMatches.length) {
+        lines.push(`<b>Former:</b> ${formerMatches.join(', ')}`);
+      }
       if (tower.year) lines.push(`<b>Year Built:</b> ${tower.year}`);
       if (tower.owner) lines.push(`<b>Owner:</b> ${tower.owner}`);
       if (tower.description) lines.push(`<b>Notes:</b> ${tower.description}`);
@@ -337,19 +350,39 @@
       `;
     }
 
-    const activeLayer = L.layerGroup().addTo(map);
-    const futureLayer = L.layerGroup();         // Default OFF
-    const decommLayer = L.layerGroup();         // Default OFF
-    const allMarkers = [];
+    const visibleLayer = L.layerGroup().addTo(map);
+    const allRecords = [];
 
-    function refreshAllIcons() {
+    function getActiveFormerFilters() {
+      return FORMER_CARRIERS
+        .filter(f => document.getElementById(f.id)?.checked)
+        .map(f => f.key);
+    }
+
+    function refreshVisibleMarkers() {
+      const showFuture = document.getElementById('chk-future')?.checked ?? false;
+      const showDecomm = document.getElementById('chk-decomm')?.checked ?? false;
+      const activeFormerKeys = getActiveFormerFilters();
       const z = map.getZoom();
-      allMarkers.forEach(({ marker, tower }) => {
+
+      visibleLayer.clearLayers();
+
+      allRecords.forEach(({ marker, tower, status }) => {
+        if (status === 'future' && !showFuture) return;
+        if (status === 'decommissioned' && !showDecomm) return;
+        if (status !== 'future' && status !== 'decommissioned' && status !== 'active') return;
+
+        if (activeFormerKeys.length > 0) {
+          const matchesFormer = activeFormerKeys.some(key => isTrue(tower[key]));
+          if (!matchesFormer) return;
+        }
+
         marker.setIcon(createTowerIcon(tower, z));
+        marker.addTo(visibleLayer);
       });
     }
 
-    map.on('zoomend', refreshAllIcons);
+    map.on('zoomend', refreshVisibleMarkers);
 
     fetch('data/towers.json')
       .then(res => {
@@ -358,56 +391,52 @@
       })
       .then(data => {
         const bounds = [];
-        const initialZoom = map.getZoom();
 
         data.forEach(tower => {
           const lat = parseFloat(tower.lat);
           const lon = parseFloat(tower.lon);
           if (isNaN(lat) || isNaN(lon)) return;
 
-          const marker = L.marker([lat, lon], { icon: createTowerIcon(tower, initialZoom) })
+          const status = (tower.status || 'Active').trim().toLowerCase();
+          const marker = L.marker([lat, lon], { icon: createTowerIcon(tower, map.getZoom()) })
             .bindPopup(buildPopup(tower));
 
-          allMarkers.push({ marker, tower });
+          allRecords.push({ marker, tower, status });
 
-          const status = (tower.status || 'Active').trim().toLowerCase();
-          if (status === 'future') {
-            marker.addTo(futureLayer);
-          } else if (status === 'decommissioned') {
-            marker.addTo(decommLayer);
-          } else {
-            marker.addTo(activeLayer);
+          if (status === 'active') {
             bounds.push([lat, lon]);
           }
         });
 
         if (bounds.length > 0) {
           map.fitBounds(bounds, { padding: [30, 30] });
-          refreshAllIcons();
         }
+        refreshVisibleMarkers();
       })
       .catch(err => console.error(err));
 
     const toggleControl = L.control({ position: 'topright' });
     toggleControl.onAdd = () => {
       const div = L.DomUtil.create('div', 'panel');
+      const formerInputs = FORMER_CARRIERS.map(f =>
+        `<label><input type="checkbox" id="${f.id}"> Former ${f.label}</label>`
+      ).join('');
+
       div.innerHTML = `
         <strong>Tower Status</strong>
         <label><input type="checkbox" id="chk-future"> Show Future</label>
         <label><input type="checkbox" id="chk-decomm"> Show Decommissioned</label>
+        <hr>
+        <strong>Former Carriers</strong>
+        ${formerInputs}
       `;
       L.DomEvent.disableClickPropagation(div);
       return div;
     };
     toggleControl.addTo(map);
 
-    document.getElementById('chk-future').addEventListener('change', (e) => {
-      if (e.target.checked) map.addLayer(futureLayer);
-      else map.removeLayer(futureLayer);
-    });
-    document.getElementById('chk-decomm').addEventListener('change', (e) => {
-      if (e.target.checked) map.addLayer(decommLayer);
-      else map.removeLayer(decommLayer);
+    ['chk-future', 'chk-decomm', ...FORMER_CARRIERS.map(f => f.id)].forEach(id => {
+      document.getElementById(id).addEventListener('change', refreshVisibleMarkers);
     });
 
     const legend = L.control({ position: 'bottomright' });
