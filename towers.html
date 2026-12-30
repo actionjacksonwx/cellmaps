@@ -1,1 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>All Towers Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; font-family: system-ui, -apple-system, sans-serif; }
+    #map { width: 100%; height: 100%; }
+    .panel {
+      background: #fff; padding: 10px 14px; border-radius: 6px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.25); font-size: 13px; line-height: 1.5;
+      max-height: 60vh; overflow-y: auto;
+    }
+    .panel label { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+    .panel hr { border: 0; border-top: 1px solid #e5e7eb; margin: 8px 0; }
+    .badge-strip {
+      display: flex; gap: 1px; transform: translate(-50%, -50%);
+      filter: drop-shadow(0 1px 2px rgba(0,0,0,0.45));
+    }
+    .tower-badge {
+      color: #fff; font-size: 10px; font-weight: 700; padding: 2px 4px;
+      border-radius: 3px; border: 1px solid #fff; line-height: 1; white-space: nowrap;
+    }
+    .badge-future { opacity: 0.85; border-style: dashed; border-color: #111827; }
+    .badge-decommissioned { opacity: 0.45; border-style: dotted; border-color: #374151; }
+    .legend-chip {
+      display: inline-block; width: 18px; text-align: center; font-size: 9px;
+      font-weight: 700; color: #fff; border-radius: 2px; padding: 1px 2px; margin-right: 6px;
+    }
+    .popup-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+    .popup-meta { font-size: 12px; color: #374151; line-height: 1.45; }
+    .status-badge {
+      display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase;
+      padding: 1px 5px; border-radius: 3px; color: #fff; margin-left: 4px; vertical-align: middle;
+    }
+    .status-active { background: #16a34a; }
+    .status-future { background: #d97706; }
+    .status-decommissioned { background: #6b7280; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map('map').setView([32.2988, -90.1848], 8);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+
+    const isTrue = (val) => val === true || String(val).trim().toLowerCase() === 'true';
+
+    // Maps exact spreadsheet column names to badge labels & colors
+    const TOWER_TYPES = [
+      { key: 'TV',           label: 'TV',  color: '#111827', name: 'Television' },
+      { key: 'radio',        label: 'FM',  color: '#4b5563', name: 'Radio' },
+      { key: 'longlines',    label: 'LL',  color: '#78350f', name: 'AT&T Long Lines' },
+      { key: 'AT&T',         label: 'ATT', color: '#00a8e0', name: 'AT&T' },
+      { key: 'C-Spire',      label: 'CSP', color: '#0284c7', name: 'C Spire' },
+      { key: 'MSWIN',        label: 'MSW', color: '#1e3a8a', name: 'MSWIN' },
+      { key: 'Pine Belt',    label: 'PB',  color: '#166534', name: 'Pine Belt' },
+      { key: 'SouthernLinc', label: 'SL',  color: '#ea580c', name: 'Southern Linc' },
+      { key: 'T-Mobile',     label: 'TMO', color: '#e20074', name: 'T-Mobile' },
+      { key: 'Verizon',      label: 'VZW', color: '#cd040b', name: 'Verizon' }
+    ];
+
+    // Layer groups for toggling
+    const activeLayer = L.layerGroup().addTo(map);
+    const futureLayer = L.layerGroup();         // Default OFF
+    const decommLayer = L.layerGroup();         // Default OFF
+
+    function createTowerIcon(tower) {
+      const status = (tower.status || 'Active').trim().toLowerCase();
+      const extraClass = status === 'future' ? 'badge-future'
+                       : status === 'decommissioned' ? 'badge-decommissioned' : '';
+
+      const matches = TOWER_TYPES.filter(t => isTrue(tower[t.key]));
+
+      let badgesHtml = '';
+      if (matches.length === 0) {
+        badgesHtml = `<span class="tower-badge ${extraClass}" style="background:#6b7280;" title="Other Tower">TWR</span>`;
+      } else {
+        badgesHtml = matches.map(t =>
+          // When you add PNG logos to icons/, you can swap this span for:
+          // `<img src="icons/${t.label.toLowerCase()}.png" width="18" height="18" title="${t.name}" />`
+          `<span class="tower-badge ${extraClass}" style="background:${t.color};" title="${t.name}">${t.label}</span>`
+        ).join('');
+      }
+
+      return L.divIcon({
+        className: '',
+        html: `<div class="badge-strip">${badgesHtml}</div>`,
+        iconSize: [0, 0],
+        popupAnchor: [0, -10]
+      });
+    }
+
+    function buildPopup(tower) {
+      const status = (tower.status || 'Active').trim();
+      const sClass = status.toLowerCase() === 'future' ? 'status-future'
+                   : status.toLowerCase() === 'decommissioned' ? 'status-decommissioned'
+                   : 'status-active';
+
+      const tenants = TOWER_TYPES
+        .filter(t => isTrue(tower[t.key]))
+        .map(t => t.name);
+
+      const lines = [];
+      lines.push(`<b>On Tower:</b> ${tenants.length ? tenants.join(', ') : 'None listed'}`);
+      if (tower.year) lines.push(`<b>Year Built:</b> ${tower.year}`);
+      if (tower.owner) lines.push(`<b>Owner:</b> ${tower.owner}`);
+      if (tower.description) lines.push(`<b>Notes:</b> ${tower.description}`);
+
+      const title = tower.city_detail ? `${tower.city} — ${tower.city_detail}` : tower.city;
+      return `
+        <div class="popup-title">${title} <span class="status-badge ${sClass}">${status}</span></div>
+        <div class="popup-meta">${lines.join('<br>')}</div>
+      `;
+    }
+
+    // Load JSON data
+    fetch('data/towers.json')
+      .then(res => {
+        if (!res.ok) throw new Error('Could not load data/towers.json');
+        return res.json();
+      })
+      .then(data => {
+        const bounds = [];
+        data.forEach(tower => {
+          const lat = parseFloat(tower.lat);
+          const lon = parseFloat(tower.lon);
+          if (isNaN(lat) || isNaN(lon)) return;
+
+          const marker = L.marker([lat, lon], { icon: createTowerIcon(tower) })
+            .bindPopup(buildPopup(tower));
+
+          const status = (tower.status || 'Active').trim().toLowerCase();
+          if (status === 'future') {
+            marker.addTo(futureLayer);
+          } else if (status === 'decommissioned') {
+            marker.addTo(decommLayer);
+          } else {
+            marker.addTo(activeLayer);
+            bounds.push([lat, lon]);
+          }
+        });
+
+        if (bounds.length > 0) {
+          map.fitBounds(bounds, { padding: [30, 30] });
+        }
+      })
+      .catch(err => console.error(err));
+
+    // Toggle Control (top-right)
+    const toggleControl = L.control({ position: 'topright' });
+    toggleControl.onAdd = () => {
+      const div = L.DomUtil.create('div', 'panel');
+      div.innerHTML = `
+        <strong>Tower Status</strong>
+        <label><input type="checkbox" id="chk-future"> Show Future</label>
+        <label><input type="checkbox" id="chk-decomm"> Show Decommissioned</label>
+      `;
+      L.DomEvent.disableClickPropagation(div);
+      return div;
+    };
+    toggleControl.addTo(map);
+
+    document.getElementById('chk-future').addEventListener('change', (e) => {
+      if (e.target.checked) map.addLayer(futureLayer);
+      else map.removeLayer(futureLayer);
+    });
+    document.getElementById('chk-decomm').addEventListener('change', (e) => {
+      if (e.target.checked) map.addLayer(decommLayer);
+      else map.removeLayer(decommLayer);
+    });
+
+    // Legend (bottom-right)
+    const legend = L.control({ position: 'bottomright' });
+    legend.onAdd = () => {
+      const div = L.DomUtil.create('div', 'panel');
+      const items = TOWER_TYPES.map(t =>
+        `<div><span class="legend-chip" style="background:${t.color}">${t.label}</span>${t.name}</div>`
+      ).join('');
+      div.innerHTML = `<strong>Tower Legend</strong>${items}`;
+      return div;
+    };
+    legend.addTo(map);
+  </script>
+</body>
+</html>
