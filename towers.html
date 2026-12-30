@@ -115,8 +115,8 @@
     function getPriorityEmoji(tower) {
       if (isTrue(tower.TV)) return '📺';
       if (isTrue(tower.radio)) return '📻';
-      if (CELLULAR_KEYS.some(k => isTrue(tower[k]))) return '📡';
-      if (isTrue(tower.longlines)) return '🏛️';
+      if (CELLULAR_KEYS.some(k => isTrue(tower[k]))) return '📶';
+      if (isTrue(tower.longlines)) return '📞';
       return '🗼';
     }
 
