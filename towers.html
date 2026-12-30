@@ -50,12 +50,21 @@
       color: #fff; font-size: 10px; font-weight: 700; padding: 2px 5px;
       border-radius: 3px; border: 1px solid rgba(255,255,255,0.85); line-height: 1.1; white-space: nowrap;
     }
+    .tower-icon {
+      width: 20px; height: 20px; object-fit: contain;
+      background: #fff; border-radius: 3px; padding: 1px;
+      border: 1px solid rgba(255,255,255,0.85); box-sizing: border-box;
+    }
 
     .status-future { opacity: 0.88; border-style: dashed !important; border-color: #fbbf24 !important; }
     .status-decommissioned { opacity: 0.48; border-style: dotted !important; border-color: #9ca3af !important; }
 
     .legend-row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
     .legend-emoji { width: 26px; text-align: center; font-size: 13px; line-height: 1.2; }
+    .legend-icon {
+      width: 18px; height: 18px; object-fit: contain;
+      background: #fff; border-radius: 2px; padding: 1px; box-sizing: border-box;
+    }
     .legend-chip {
       display: inline-block; min-width: 26px; text-align: center; font-size: 9px;
       font-weight: 700; color: #fff; border-radius: 2px; padding: 1px 3px;
@@ -121,13 +130,13 @@
       { key: 'TV',           label: 'TV',  color: '#111827', name: 'Television' },
       { key: 'radio',        label: 'FM',  color: '#4b5563', name: 'Radio' },
       { key: 'longlines',    label: 'LL',  color: '#78350f', name: 'AT&T Long Lines' },
-      { key: 'AT&T',         label: 'ATT', color: '#00a8e0', name: 'AT&T' },
-      { key: 'C-Spire',      label: 'CSP', color: '#0284c7', name: 'C Spire' },
-      { key: 'MSWIN',        label: 'MSW', color: '#1e3a8a', name: 'MSWIN' },
-      { key: 'Pine Belt',    label: 'PB',  color: '#166534', name: 'Pine Belt' },
-      { key: 'SouthernLinc', label: 'SL',  color: '#ea580c', name: 'Southern Linc' },
-      { key: 'T-Mobile',     label: 'TMO', color: '#e20074', name: 'T-Mobile' },
-      { key: 'Verizon',      label: 'VZW', color: '#cd040b', name: 'Verizon' }
+      { key: 'AT&T',         label: 'ATT', color: '#00a8e0', name: 'AT&T',          icon: 'icons/att.png' },
+      { key: 'C-Spire',      label: 'CSP', color: '#0284c7', name: 'C Spire',       icon: 'icons/cspire.png' },
+      { key: 'MSWIN',        label: 'MSW', color: '#1e3a8a', name: 'MSWIN',         icon: 'icons/mswin.png' },
+      { key: 'Pine Belt',    label: 'PB',  color: '#166534', name: 'Pine Belt',     icon: 'icons/pinebelt.png' },
+      { key: 'SouthernLinc', label: 'SL',  color: '#ea580c', name: 'Southern Linc', icon: 'icons/southernlinc.png' },
+      { key: 'T-Mobile',     label: 'TMO', color: '#e20074', name: 'T-Mobile',      icon: 'icons/tmobile.png' },
+      { key: 'Verizon',      label: 'VZW', color: '#cd040b', name: 'Verizon',       icon: 'icons/verizon.png' }
     ];
 
     const CELLULAR_KEYS = ['AT&T', 'C-Spire', 'MSWIN', 'Pine Belt', 'SouthernLinc', 'T-Mobile', 'Verizon'];
@@ -140,6 +149,29 @@
       return { emoji: '🗼', cls: '' };
     }
 
+    function createChipElement(t, statusClass, forLegend = false) {
+      const span = document.createElement('span');
+      span.className = forLegend ? 'legend-chip' : `tower-badge ${statusClass}`;
+      span.style.background = t.color;
+      span.title = t.name;
+      span.textContent = t.label;
+      return span;
+    }
+
+    function createTenantBadgeElement(t, statusClass, forLegend = false) {
+      if (!t.icon) return createChipElement(t, statusClass, forLegend);
+
+      const img = document.createElement('img');
+      img.className = forLegend ? 'legend-icon' : `tower-icon ${statusClass}`;
+      img.src = t.icon;
+      img.alt = t.label;
+      img.title = t.name;
+      img.addEventListener('error', () => {
+        img.replaceWith(createChipElement(t, statusClass, forLegend));
+      }, { once: true });
+      return img;
+    }
+
     function createTowerIcon(tower, zoom) {
       const status = (tower.status || 'Active').trim().toLowerCase();
       const statusClass = status === 'future' ? 'status-future'
@@ -147,25 +179,37 @@
 
       if (zoom < BADGE_ZOOM_THRESHOLD) {
         const { emoji, cls } = getPriorityEmojiMeta(tower);
+        const pin = document.createElement('div');
+        pin.className = `emoji-pin ${cls} ${statusClass}`.trim();
+        pin.title = tower.city || 'Tower';
+        pin.textContent = emoji;
+
         return L.divIcon({
           className: '',
-          html: `<div class="emoji-pin ${cls} ${statusClass}" title="${tower.city || 'Tower'}">${emoji}</div>`,
+          html: pin,
           iconSize: [24, 24],
           iconAnchor: [12, 12],
           popupAnchor: [0, -12]
         });
       }
 
+      const strip = document.createElement('div');
+      strip.className = 'badge-strip';
+
       const matches = TOWER_TYPES.filter(t => isTrue(tower[t.key]));
-      const badgesHtml = matches.length
-        ? matches.map(t =>
-            `<span class="tower-badge ${statusClass}" style="background:${t.color};" title="${t.name}">${t.label}</span>`
-          ).join('')
-        : `<span class="tower-badge ${statusClass}" style="background:#6b7280;" title="Other Tower">TWR</span>`;
+      if (matches.length) {
+        matches.forEach(t => strip.appendChild(createTenantBadgeElement(t, statusClass, false)));
+      } else {
+        strip.appendChild(createChipElement(
+          { label: 'TWR', color: '#6b7280', name: 'Other Tower' },
+          statusClass,
+          false
+        ));
+      }
 
       return L.divIcon({
         className: '',
-        html: `<div class="badge-strip">${badgesHtml}</div>`,
+        html: strip,
         iconSize: [0, 0],
         popupAnchor: [0, -12]
       });
@@ -270,20 +314,45 @@
     const legend = L.control({ position: 'bottomright' });
     legend.onAdd = () => {
       const div = L.DomUtil.create('div', 'panel');
-      const emojiRows = [
+
+      const heading = document.createElement('strong');
+      heading.textContent = 'Tower Legend';
+      div.appendChild(heading);
+
+      [
         ['📺', 'TV'],
         ['📻', 'Radio'],
         ['📶', 'Cell'],
         ['📞', 'Long Lines']
-      ].map(([emoji, label]) =>
-        `<div class="legend-row"><span class="legend-emoji">${emoji}</span><span>${label}</span></div>`
-      ).join('');
+      ].forEach(([emoji, label]) => {
+        const row = document.createElement('div');
+        row.className = 'legend-row';
 
-      const badgeRows = TOWER_TYPES.map(t =>
-        `<div class="legend-row"><span class="legend-chip" style="background:${t.color}">${t.label}</span><span>${t.name}</span></div>`
-      ).join('');
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'legend-emoji';
+        iconSpan.textContent = emoji;
 
-      div.innerHTML = `<strong>Tower Legend</strong>${emojiRows}<hr>${badgeRows}`;
+        const textSpan = document.createElement('span');
+        textSpan.textContent = label;
+
+        row.append(iconSpan, textSpan);
+        div.appendChild(row);
+      });
+
+      div.appendChild(document.createElement('hr'));
+
+      TOWER_TYPES.forEach(t => {
+        const row = document.createElement('div');
+        row.className = 'legend-row';
+
+        const badge = createTenantBadgeElement(t, '', true);
+        const textSpan = document.createElement('span');
+        textSpan.textContent = t.name;
+
+        row.append(badge, textSpan);
+        div.appendChild(row);
+      });
+
       return div;
     };
     legend.addTo(map);
