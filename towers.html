@@ -15,19 +15,35 @@
     }
     .panel label { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
     .panel hr { border: 0; border-top: 1px solid #e5e7eb; margin: 8px 0; }
+
+    /* Centered emoji pins at lower zoom */
+    .emoji-pin {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      border: 2px solid #111827;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px; line-height: 1;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+      box-sizing: border-box;
+    }
+
+    /* Centered badge strip at higher zoom */
     .badge-strip {
-      display: flex; gap: 1px; transform: translate(-50%, -50%);
-      filter: drop-shadow(0 1px 2px rgba(0,0,0,0.45));
+      display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+      transform: translate(-50%, -50%);
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
     }
     .tower-badge {
-      color: #fff; font-size: 10px; font-weight: 700; padding: 2px 4px;
-      border-radius: 3px; border: 1px solid #fff; line-height: 1; white-space: nowrap;
+      color: #fff; font-size: 10px; font-weight: 700; padding: 2px 5px;
+      border-radius: 3px; border: 1px solid #fff; line-height: 1.1; white-space: nowrap;
     }
-    .badge-future { opacity: 0.85; border-style: dashed; border-color: #111827; }
-    .badge-decommissioned { opacity: 0.45; border-style: dotted; border-color: #374151; }
+
+    .status-future { opacity: 0.85; border-style: dashed !important; border-color: #111827 !important; }
+    .status-decommissioned { opacity: 0.48; border-style: dotted !important; border-color: #374151 !important; }
+
     .legend-chip {
-      display: inline-block; width: 18px; text-align: center; font-size: 9px;
-      font-weight: 700; color: #fff; border-radius: 2px; padding: 1px 2px; margin-right: 6px;
+      display: inline-block; min-width: 26px; text-align: center; font-size: 9px;
+      font-weight: 700; color: #fff; border-radius: 2px; padding: 1px 3px; margin-right: 6px;
     }
     .popup-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
     .popup-meta { font-size: 12px; color: #374151; line-height: 1.45; }
@@ -45,15 +61,42 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
+    const BADGE_ZOOM_THRESHOLD = 12; // Switch from single emoji to full tenant badges at z >= 12
+
     const map = L.map('map').setView([32.2988, -90.1848], 8);
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap contributors'
-    }).addTo(map);
+    // Basemaps (Hybrid defaults ON)
+    const satelliteLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      { attribution: 'Tiles © Esri', maxZoom: 19 }
+    );
+    const labelsOverlay = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',
+      { attribution: '© CARTO', subdomains: 'abcd', maxZoom: 19, pane: 'overlayPane' }
+    );
+    const hybridLayer = L.layerGroup([satelliteLayer, labelsOverlay]).addTo(map);
+
+    const streetLayer = L.tileLayer(
+      'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      { attribution: '© OpenStreetMap contributors', maxZoom: 19 }
+    );
+    const satelliteOnlyLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      { attribution: 'Tiles © Esri', maxZoom: 19 }
+    );
+
+    L.control.layers(
+      {
+        'Hybrid (Satellite + Labels)': hybridLayer,
+        'Satellite Only': satelliteOnlyLayer,
+        'Street Map': streetLayer
+      },
+      null,
+      { position: 'topleft' }
+    ).addTo(map);
 
     const isTrue = (val) => val === true || String(val).trim().toLowerCase() === 'true';
 
-    // Maps exact spreadsheet column names to badge labels & colors
     const TOWER_TYPES = [
       { key: 'TV',           label: 'TV',  color: '#111827', name: 'Television' },
       { key: 'radio',        label: 'FM',  color: '#4b5563', name: 'Radio' },
@@ -67,34 +110,44 @@
       { key: 'Verizon',      label: 'VZW', color: '#cd040b', name: 'Verizon' }
     ];
 
-    // Layer groups for toggling
-    const activeLayer = L.layerGroup().addTo(map);
-    const futureLayer = L.layerGroup();         // Default OFF
-    const decommLayer = L.layerGroup();         // Default OFF
+    const CELLULAR_KEYS = ['AT&T', 'C-Spire', 'MSWIN', 'Pine Belt', 'SouthernLinc', 'T-Mobile', 'Verizon'];
 
-    function createTowerIcon(tower) {
+    function getPriorityEmoji(tower) {
+      if (isTrue(tower.TV)) return '📺';
+      if (isTrue(tower.radio)) return '📻';
+      if (CELLULAR_KEYS.some(k => isTrue(tower[k]))) return '📡';
+      if (isTrue(tower.longlines)) return '🏛️';
+      return '🗼';
+    }
+
+    function createTowerIcon(tower, zoom) {
       const status = (tower.status || 'Active').trim().toLowerCase();
-      const extraClass = status === 'future' ? 'badge-future'
-                       : status === 'decommissioned' ? 'badge-decommissioned' : '';
+      const statusClass = status === 'future' ? 'status-future'
+                        : status === 'decommissioned' ? 'status-decommissioned' : '';
+
+      if (zoom < BADGE_ZOOM_THRESHOLD) {
+        const emoji = getPriorityEmoji(tower);
+        return L.divIcon({
+          className: '',
+          html: `<div class="emoji-pin ${statusClass}" title="${tower.city || 'Tower'}">${emoji}</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+          popupAnchor: [0, -14]
+        });
+      }
 
       const matches = TOWER_TYPES.filter(t => isTrue(tower[t.key]));
-
-      let badgesHtml = '';
-      if (matches.length === 0) {
-        badgesHtml = `<span class="tower-badge ${extraClass}" style="background:#6b7280;" title="Other Tower">TWR</span>`;
-      } else {
-        badgesHtml = matches.map(t =>
-          // When you add PNG logos to icons/, you can swap this span for:
-          // `<img src="icons/${t.label.toLowerCase()}.png" width="18" height="18" title="${t.name}" />`
-          `<span class="tower-badge ${extraClass}" style="background:${t.color};" title="${t.name}">${t.label}</span>`
-        ).join('');
-      }
+      const badgesHtml = matches.length
+        ? matches.map(t =>
+            `<span class="tower-badge ${statusClass}" style="background:${t.color};" title="${t.name}">${t.label}</span>`
+          ).join('')
+        : `<span class="tower-badge ${statusClass}" style="background:#6b7280;" title="Other Tower">TWR</span>`;
 
       return L.divIcon({
         className: '',
         html: `<div class="badge-strip">${badgesHtml}</div>`,
         iconSize: [0, 0],
-        popupAnchor: [0, -10]
+        popupAnchor: [0, -12]
       });
     }
 
@@ -121,7 +174,20 @@
       `;
     }
 
-    // Load JSON data
+    const activeLayer = L.layerGroup().addTo(map);
+    const futureLayer = L.layerGroup();         // Default OFF
+    const decommLayer = L.layerGroup();         // Default OFF
+    const allMarkers = [];
+
+    function refreshAllIcons() {
+      const z = map.getZoom();
+      allMarkers.forEach(({ marker, tower }) => {
+        marker.setIcon(createTowerIcon(tower, z));
+      });
+    }
+
+    map.on('zoomend', refreshAllIcons);
+
     fetch('data/towers.json')
       .then(res => {
         if (!res.ok) throw new Error('Could not load data/towers.json');
@@ -129,13 +195,17 @@
       })
       .then(data => {
         const bounds = [];
+        const initialZoom = map.getZoom();
+
         data.forEach(tower => {
           const lat = parseFloat(tower.lat);
           const lon = parseFloat(tower.lon);
           if (isNaN(lat) || isNaN(lon)) return;
 
-          const marker = L.marker([lat, lon], { icon: createTowerIcon(tower) })
+          const marker = L.marker([lat, lon], { icon: createTowerIcon(tower, initialZoom) })
             .bindPopup(buildPopup(tower));
+
+          allMarkers.push({ marker, tower });
 
           const status = (tower.status || 'Active').trim().toLowerCase();
           if (status === 'future') {
@@ -150,11 +220,11 @@
 
         if (bounds.length > 0) {
           map.fitBounds(bounds, { padding: [30, 30] });
+          refreshAllIcons();
         }
       })
       .catch(err => console.error(err));
 
-    // Toggle Control (top-right)
     const toggleControl = L.control({ position: 'topright' });
     toggleControl.onAdd = () => {
       const div = L.DomUtil.create('div', 'panel');
@@ -177,14 +247,18 @@
       else map.removeLayer(decommLayer);
     });
 
-    // Legend (bottom-right)
     const legend = L.control({ position: 'bottomright' });
     legend.onAdd = () => {
       const div = L.DomUtil.create('div', 'panel');
       const items = TOWER_TYPES.map(t =>
         `<div><span class="legend-chip" style="background:${t.color}">${t.label}</span>${t.name}</div>`
       ).join('');
-      div.innerHTML = `<strong>Tower Legend</strong>${items}`;
+      div.innerHTML = `
+        <strong>Zoomed Out (z < ${BADGE_ZOOM_THRESHOLD})</strong>
+        <div>📺 TV · 📻 Radio · 📡 Cell · 🏛️ Long Lines</div>
+        <hr>
+        <strong>Zoomed In Badges</strong>${items}
+      `;
       return div;
     };
     legend.addTo(map);
