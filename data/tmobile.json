@@ -1,7 +1,7 @@
 [
   {
     "city": "Jackson, MS",
-    "city_detail": "Ridgewood/Atkins",
+    "city_detail": "Adkins",
     "eNB": "65644, 156043",
     "gNB": 1577533,
     "lat": 32.38519,
@@ -10,6 +10,36 @@
     "low_band": "TRUE",
     "mid_band": "TRUE",
     "high_band": "TRUE",
+    "year": 1996,
+    "owner": "City of Jackson, MS",
+    "description": ""
+  },
+  {
+    "city": "Jackson, MS",
+    "city_detail": "Greenwood Cemetery",
+    "eNB": 65668,
+    "gNB": 1577541,
+    "lat": 32.31184,
+    "lon": -90.18302,
+    "status": "Active",
+    "low_band": "TRUE",
+    "mid_band": "TRUE",
+    "high_band": "TRUE",
+    "year": 1997,
+    "owner": "City of Jackson, MS",
+    "description": ""
+  },
+  {
+    "city": "Jackson, MS",
+    "city_detail": "Magnolia",
+    "eNB": "70769, 153479",
+    "gNB": 1573176,
+    "lat": 32.33762,
+    "lon": -90.27489,
+    "status": "Active",
+    "low_band": "TRUE",
+    "mid_band": "TRUE",
+    "high_band": "",
     "year": 1996,
     "owner": "City of Jackson, MS",
     "description": ""
