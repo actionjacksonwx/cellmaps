@@ -1,1 +1,17 @@
-
+[
+  {
+    "city": "Jackson, MS",
+    "city_detail": "Ridgewood/Atkins",
+    "eNB": "65644, 156043",
+    "gNB": 1577533,
+    "lat": 32.38519,
+    "lon": -90.14105,
+    "status": "Active",
+    "low_band": "TRUE",
+    "mid_band": "TRUE",
+    "high_band": "TRUE",
+    "year": 1996,
+    "owner": "City of Jackson, MS",
+    "description": ""
+  }
+]
