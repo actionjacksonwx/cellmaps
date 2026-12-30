@@ -152,15 +152,9 @@
                    : status.toLowerCase() === 'decommissioned' ? 'status-decommissioned'
                    : 'status-active';
 
-      const bands = [];
-      if (isTrue(site.low_band)) bands.push('Low');
-      if (isTrue(site.mid_band)) bands.push('Mid');
-      if (isTrue(site.high_band)) bands.push('High');
-
       const lines = [];
       if (site.eNB) lines.push(`<b>eNB:</b> ${site.eNB}`);
       if (site.gNB) lines.push(`<b>gNB:</b> ${site.gNB}`);
-      lines.push(`<b>Bands:</b> ${bands.length ? bands.join(', ') : 'None listed'}`);
       if (site.year) lines.push(`<b>Active Since:</b> ${site.year}`);
       if (site.owner) lines.push(`<b>Owner:</b> ${site.owner}`);
       if (site.description) lines.push(`<b>Notes:</b> ${site.description}`);
