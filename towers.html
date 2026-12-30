@@ -178,7 +178,8 @@
     const TOWER_TYPES = [
       { key: 'TV',           label: 'TV',  color: '#111827', name: 'Television' },
       { key: 'radio',        label: 'RAD', color: '#4b5563', name: 'Radio' },
-      { key: 'longlines',    label: 'LL',  color: '#78350f', name: 'AT&T Long Lines' },
+      { key: 'NWR',          label: 'NWR', color: '#0f766e', name: 'NOAA Weather Radio', icon: 'icons/nwr.png' },
+      { key: 'longlines',    label: 'LL',  color: '#78350f', name: 'AT&T Long Lines', icon: 'icons/longlines.png'  },
       { key: 'AT&T',         label: 'ATT', color: '#00a8e0', name: 'AT&T',          icon: 'icons/att.png' },
       { key: 'C-Spire',      label: 'CSP', color: '#0284c7', name: 'C Spire',       icon: 'icons/cspire.png' },
       { key: 'MSWIN',        label: 'MSW', color: '#1e3a8a', name: 'MSWIN',         icon: 'icons/mswin.png' },
@@ -208,7 +209,7 @@
 
     function getPriorityEmojiMeta(tower) {
       if (isTrue(tower.TV)) return { emoji: '📺', cls: 'emoji-tv' };
-      if (isTrue(tower.radio)) return { emoji: '📻', cls: 'emoji-radio' };
+      if (isTrue(tower.radio) || isTrue(tower.NWR)) return { emoji: '📻', cls: 'emoji-radio' };
       if (CELLULAR_KEYS.some(k => isTrue(tower[k]))) return { emoji: '📶', cls: 'emoji-cell' };
       if (isTrue(tower.longlines)) return { emoji: '📞', cls: 'emoji-longlines' };
       return { emoji: '🗼', cls: '' };
