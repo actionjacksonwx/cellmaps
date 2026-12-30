@@ -9,9 +9,12 @@
     html, body { margin: 0; padding: 0; height: 100%; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; }
     #map { width: 100%; height: 100%; }
 
-    /* Dark-styled OSM tiles without requiring a CARTO API key */
-    .leaflet-tile-pane.dark-tiles .leaflet-layer {
-      filter: invert(100%) hue-rotate(180deg) brightness(0.88) contrast(1.08) saturate(0.75);
+    /* Muted, low-contrast dark backdrops without API keys */
+    .leaflet-tile-pane.muted-dark-tiles .leaflet-layer {
+      filter: invert(100%) hue-rotate(180deg) brightness(0.62) contrast(0.85) saturate(0.35);
+    }
+    .leaflet-tile-pane.dark-sat-tiles .leaflet-layer {
+      filter: brightness(0.55) contrast(0.95) saturate(0.55);
     }
 
     .panel {
@@ -22,20 +25,20 @@
     .panel label { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
     .panel hr { border: 0; border-top: 1px solid #e5e7eb; margin: 8px 0; }
 
-    /* Dark contrast circle so light emojis (like 📶) stay crisp at lower zoom */
+    /* Slightly smaller neutral-bordered emoji circles at lower zoom */
     .emoji-pin {
-      width: 30px; height: 30px; border-radius: 50%;
+      width: 24px; height: 24px; border-radius: 50%;
       background: #111827;
-      border: 2px solid #94a3b8;
+      border: 1.5px solid #cbd5e1;
       display: flex; align-items: center; justify-content: center;
-      font-size: 15px; line-height: 1;
-      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.65);
+      font-size: 13px; line-height: 1;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
       box-sizing: border-box;
     }
-    .emoji-tv { border-color: #f8fafc; background: #0f172a; }
-    .emoji-radio { border-color: #cbd5e1; background: #1e293b; }
-    .emoji-cell { border-color: #f472b6; background: #1f1629; }
-    .emoji-longlines { border-color: #f59e0b; background: #291d12; }
+    .emoji-tv { border-color: #e5e7eb; background: #111827; }
+    .emoji-radio { border-color: #cbd5e1; background: #18202c; }
+    .emoji-cell { border-color: #d1d5db; background: #1c1924; }
+    .emoji-longlines { border-color: #cbd5e1; background: #221c18; }
 
     /* Centered badge strip at higher zoom */
     .badge-strip {
@@ -51,9 +54,11 @@
     .status-future { opacity: 0.88; border-style: dashed !important; border-color: #fbbf24 !important; }
     .status-decommissioned { opacity: 0.48; border-style: dotted !important; border-color: #9ca3af !important; }
 
+    .legend-row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+    .legend-emoji { width: 26px; text-align: center; font-size: 13px; line-height: 1.2; }
     .legend-chip {
       display: inline-block; min-width: 26px; text-align: center; font-size: 9px;
-      font-weight: 700; color: #fff; border-radius: 2px; padding: 1px 3px; margin-right: 6px;
+      font-weight: 700; color: #fff; border-radius: 2px; padding: 1px 3px;
     }
     .popup-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
     .popup-meta { font-size: 12px; color: #374151; line-height: 1.45; }
@@ -71,16 +76,16 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    const BADGE_ZOOM_THRESHOLD = 13; // One click closer zoom before showing tenant badges
+    const BADGE_ZOOM_THRESHOLD = 13;
 
     const map = L.map('map').setView([32.2988, -90.1848], 8);
 
-    const darkOsmLayer = L.tileLayer(
+    const mutedDarkLayer = L.tileLayer(
       'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
       { attribution: '© OpenStreetMap contributors', maxZoom: 19 }
     ).addTo(map);
 
-    const satelliteOnlyLayer = L.tileLayer(
+    const darkSatLayer = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       { attribution: 'Tiles © Esri', maxZoom: 19 }
     );
@@ -92,15 +97,16 @@
 
     const tilePane = map.getPane('tilePane');
     function syncTileTheme(layer) {
-      if (layer === darkOsmLayer) tilePane.classList.add('dark-tiles');
-      else tilePane.classList.remove('dark-tiles');
+      tilePane.classList.remove('muted-dark-tiles', 'dark-sat-tiles');
+      if (layer === mutedDarkLayer) tilePane.classList.add('muted-dark-tiles');
+      else if (layer === darkSatLayer) tilePane.classList.add('dark-sat-tiles');
     }
-    syncTileTheme(darkOsmLayer);
+    syncTileTheme(mutedDarkLayer);
 
     L.control.layers(
       {
-        'Dark Map (Labels)': darkOsmLayer,
-        'Satellite Only': satelliteOnlyLayer,
+        'Muted Dark (Labels)': mutedDarkLayer,
+        'Dark Satellite': darkSatLayer,
         'Street Map': streetLayer
       },
       null,
@@ -144,9 +150,9 @@
         return L.divIcon({
           className: '',
           html: `<div class="emoji-pin ${cls} ${statusClass}" title="${tower.city || 'Tower'}">${emoji}</div>`,
-          iconSize: [30, 30],
-          iconAnchor: [15, 15],
-          popupAnchor: [0, -15]
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+          popupAnchor: [0, -12]
         });
       }
 
@@ -264,15 +270,20 @@
     const legend = L.control({ position: 'bottomright' });
     legend.onAdd = () => {
       const div = L.DomUtil.create('div', 'panel');
-      const items = TOWER_TYPES.map(t =>
-        `<div><span class="legend-chip" style="background:${t.color}">${t.label}</span>${t.name}</div>`
+      const emojiRows = [
+        ['📺', 'TV'],
+        ['📻', 'Radio'],
+        ['📶', 'Cell'],
+        ['📞', 'Long Lines']
+      ].map(([emoji, label]) =>
+        `<div class="legend-row"><span class="legend-emoji">${emoji}</span><span>${label}</span></div>`
       ).join('');
-      div.innerHTML = `
-        <strong>Zoomed Out (z < ${BADGE_ZOOM_THRESHOLD})</strong>
-        <div>📺 TV · 📻 Radio · 📶 Cell · 📞 Long Lines</div>
-        <hr>
-        <strong>Zoomed In Badges</strong>${items}
-      `;
+
+      const badgeRows = TOWER_TYPES.map(t =>
+        `<div class="legend-row"><span class="legend-chip" style="background:${t.color}">${t.label}</span><span>${t.name}</span></div>`
+      ).join('');
+
+      div.innerHTML = `<strong>Tower Legend</strong>${emojiRows}<hr>${badgeRows}`;
       return div;
     };
     legend.addTo(map);
