@@ -6,40 +6,50 @@
   <title>All Towers Map</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    html, body { margin: 0; padding: 0; height: 100%; font-family: system-ui, -apple-system, sans-serif; }
+    html, body { margin: 0; padding: 0; height: 100%; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; }
     #map { width: 100%; height: 100%; }
+
+    /* Dark-styled OSM tiles without requiring a CARTO API key */
+    .leaflet-tile-pane.dark-tiles .leaflet-layer {
+      filter: invert(100%) hue-rotate(180deg) brightness(0.88) contrast(1.08) saturate(0.75);
+    }
+
     .panel {
       background: #fff; padding: 10px 14px; border-radius: 6px;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.25); font-size: 13px; line-height: 1.5;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35); font-size: 13px; line-height: 1.5;
       max-height: 60vh; overflow-y: auto;
     }
     .panel label { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
     .panel hr { border: 0; border-top: 1px solid #e5e7eb; margin: 8px 0; }
 
-    /* Centered emoji pins at lower zoom */
+    /* Dark contrast circle so light emojis (like 📶) stay crisp at lower zoom */
     .emoji-pin {
-      width: 28px; height: 28px; border-radius: 50%;
-      background: rgba(255, 255, 255, 0.92);
-      border: 2px solid #111827;
+      width: 30px; height: 30px; border-radius: 50%;
+      background: #111827;
+      border: 2px solid #94a3b8;
       display: flex; align-items: center; justify-content: center;
       font-size: 15px; line-height: 1;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.65);
       box-sizing: border-box;
     }
+    .emoji-tv { border-color: #f8fafc; background: #0f172a; }
+    .emoji-radio { border-color: #cbd5e1; background: #1e293b; }
+    .emoji-cell { border-color: #f472b6; background: #1f1629; }
+    .emoji-longlines { border-color: #f59e0b; background: #291d12; }
 
     /* Centered badge strip at higher zoom */
     .badge-strip {
       display: inline-flex; align-items: center; justify-content: center; gap: 2px;
       transform: translate(-50%, -50%);
-      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
     }
     .tower-badge {
       color: #fff; font-size: 10px; font-weight: 700; padding: 2px 5px;
-      border-radius: 3px; border: 1px solid #fff; line-height: 1.1; white-space: nowrap;
+      border-radius: 3px; border: 1px solid rgba(255,255,255,0.85); line-height: 1.1; white-space: nowrap;
     }
 
-    .status-future { opacity: 0.85; border-style: dashed !important; border-color: #111827 !important; }
-    .status-decommissioned { opacity: 0.48; border-style: dotted !important; border-color: #374151 !important; }
+    .status-future { opacity: 0.88; border-style: dashed !important; border-color: #fbbf24 !important; }
+    .status-decommissioned { opacity: 0.48; border-style: dotted !important; border-color: #9ca3af !important; }
 
     .legend-chip {
       display: inline-block; min-width: 26px; text-align: center; font-size: 9px;
@@ -61,39 +71,43 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    const BADGE_ZOOM_THRESHOLD = 12; // Switch from single emoji to full tenant badges at z >= 12
+    const BADGE_ZOOM_THRESHOLD = 13; // One click closer zoom before showing tenant badges
 
     const map = L.map('map').setView([32.2988, -90.1848], 8);
 
-    // Basemaps (Hybrid defaults ON)
-    const satelliteLayer = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      { attribution: 'Tiles © Esri', maxZoom: 19 }
-    );
-    const labelsOverlay = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',
-      { attribution: '© CARTO', subdomains: 'abcd', maxZoom: 19, pane: 'overlayPane' }
-    );
-    const hybridLayer = L.layerGroup([satelliteLayer, labelsOverlay]).addTo(map);
-
-    const streetLayer = L.tileLayer(
+    const darkOsmLayer = L.tileLayer(
       'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
       { attribution: '© OpenStreetMap contributors', maxZoom: 19 }
-    );
+    ).addTo(map);
+
     const satelliteOnlyLayer = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       { attribution: 'Tiles © Esri', maxZoom: 19 }
     );
 
+    const streetLayer = L.tileLayer(
+      'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      { attribution: '© OpenStreetMap contributors', maxZoom: 19 }
+    );
+
+    const tilePane = map.getPane('tilePane');
+    function syncTileTheme(layer) {
+      if (layer === darkOsmLayer) tilePane.classList.add('dark-tiles');
+      else tilePane.classList.remove('dark-tiles');
+    }
+    syncTileTheme(darkOsmLayer);
+
     L.control.layers(
       {
-        'Hybrid (Satellite + Labels)': hybridLayer,
+        'Dark Map (Labels)': darkOsmLayer,
         'Satellite Only': satelliteOnlyLayer,
         'Street Map': streetLayer
       },
       null,
       { position: 'topleft' }
     ).addTo(map);
+
+    map.on('baselayerchange', (e) => syncTileTheme(e.layer));
 
     const isTrue = (val) => val === true || String(val).trim().toLowerCase() === 'true';
 
@@ -112,12 +126,12 @@
 
     const CELLULAR_KEYS = ['AT&T', 'C-Spire', 'MSWIN', 'Pine Belt', 'SouthernLinc', 'T-Mobile', 'Verizon'];
 
-    function getPriorityEmoji(tower) {
-      if (isTrue(tower.TV)) return '📺';
-      if (isTrue(tower.radio)) return '📻';
-      if (CELLULAR_KEYS.some(k => isTrue(tower[k]))) return '📶';
-      if (isTrue(tower.longlines)) return '📞';
-      return '🗼';
+    function getPriorityEmojiMeta(tower) {
+      if (isTrue(tower.TV)) return { emoji: '📺', cls: 'emoji-tv' };
+      if (isTrue(tower.radio)) return { emoji: '📻', cls: 'emoji-radio' };
+      if (CELLULAR_KEYS.some(k => isTrue(tower[k]))) return { emoji: '📶', cls: 'emoji-cell' };
+      if (isTrue(tower.longlines)) return { emoji: '📞', cls: 'emoji-longlines' };
+      return { emoji: '🗼', cls: '' };
     }
 
     function createTowerIcon(tower, zoom) {
@@ -126,13 +140,13 @@
                         : status === 'decommissioned' ? 'status-decommissioned' : '';
 
       if (zoom < BADGE_ZOOM_THRESHOLD) {
-        const emoji = getPriorityEmoji(tower);
+        const { emoji, cls } = getPriorityEmojiMeta(tower);
         return L.divIcon({
           className: '',
-          html: `<div class="emoji-pin ${statusClass}" title="${tower.city || 'Tower'}">${emoji}</div>`,
-          iconSize: [28, 28],
-          iconAnchor: [14, 14],
-          popupAnchor: [0, -14]
+          html: `<div class="emoji-pin ${cls} ${statusClass}" title="${tower.city || 'Tower'}">${emoji}</div>`,
+          iconSize: [30, 30],
+          iconAnchor: [15, 15],
+          popupAnchor: [0, -15]
         });
       }
 
@@ -255,7 +269,7 @@
       ).join('');
       div.innerHTML = `
         <strong>Zoomed Out (z < ${BADGE_ZOOM_THRESHOLD})</strong>
-        <div>📺 TV · 📻 Radio · 📡 Cell · 🏛️ Long Lines</div>
+        <div>📺 TV · 📻 Radio · 📶 Cell · 📞 Long Lines</div>
         <hr>
         <strong>Zoomed In Badges</strong>${items}
       `;
