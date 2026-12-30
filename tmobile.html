@@ -9,9 +9,12 @@
     html, body { margin: 0; padding: 0; height: 100%; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; }
     #map { width: 100%; height: 100%; }
 
-    /* Dark-styled OSM tiles without requiring a CARTO API key */
-    .leaflet-tile-pane.dark-tiles .leaflet-layer {
-      filter: invert(100%) hue-rotate(180deg) brightness(0.88) contrast(1.08) saturate(0.75);
+    /* Muted, low-contrast dark backdrops without API keys */
+    .leaflet-tile-pane.muted-dark-tiles .leaflet-layer {
+      filter: invert(100%) hue-rotate(180deg) brightness(0.62) contrast(0.85) saturate(0.35);
+    }
+    .leaflet-tile-pane.dark-sat-tiles .leaflet-layer {
+      filter: brightness(0.55) contrast(0.95) saturate(0.55);
     }
 
     .panel {
@@ -42,12 +45,12 @@
   <script>
     const map = L.map('map').setView([32.2988, -90.1848], 8);
 
-    const darkOsmLayer = L.tileLayer(
+    const mutedDarkLayer = L.tileLayer(
       'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
       { attribution: '© OpenStreetMap contributors', maxZoom: 19 }
     ).addTo(map);
 
-    const satelliteOnlyLayer = L.tileLayer(
+    const darkSatLayer = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       { attribution: 'Tiles © Esri', maxZoom: 19 }
     );
@@ -59,15 +62,16 @@
 
     const tilePane = map.getPane('tilePane');
     function syncTileTheme(layer) {
-      if (layer === darkOsmLayer) tilePane.classList.add('dark-tiles');
-      else tilePane.classList.remove('dark-tiles');
+      tilePane.classList.remove('muted-dark-tiles', 'dark-sat-tiles');
+      if (layer === mutedDarkLayer) tilePane.classList.add('muted-dark-tiles');
+      else if (layer === darkSatLayer) tilePane.classList.add('dark-sat-tiles');
     }
-    syncTileTheme(darkOsmLayer);
+    syncTileTheme(mutedDarkLayer);
 
     L.control.layers(
       {
-        'Dark Map (Labels)': darkOsmLayer,
-        'Satellite Only': satelliteOnlyLayer,
+        'Muted Dark (Labels)': mutedDarkLayer,
+        'Dark Satellite': darkSatLayer,
         'Street Map': streetLayer
       },
       null,
@@ -94,8 +98,8 @@
       const hasHigh = isTrue(site.high_band);
 
       const status = (site.status || 'Active').trim().toLowerCase();
-      let outerStroke = 'rgba(255,255,255,0.28)';
-      let outerStrokeWidth = 1;
+      let outerStroke = 'rgba(255,255,255,0.82)';
+      let outerStrokeWidth = 1.25;
       let outerDash = '';
       let opacity = '1';
 
@@ -105,10 +109,10 @@
         outerDash = 'stroke-dasharray="3,2"';
         opacity = '0.9';
       } else if (status === 'decommissioned') {
-        outerStroke = '#9ca3af';
+        outerStroke = '#d1d5db';
         outerStrokeWidth = 1.2;
         outerDash = 'stroke-dasharray="2,2"';
-        opacity = '0.48';
+        opacity = '0.5';
       }
 
       const tiers = [];
@@ -118,17 +122,17 @@
       if (tiers.length === 0) tiers.push('#6b7280');
 
       const radiiByCount = {
-        1: [11],
-        2: [12.5, 6.8],
-        3: [13.5, 9, 4.5]
+        1: [10.8],
+        2: [12.4, 6.8],
+        3: [13.2, 8.8, 4.4]
       };
       const radii = radiiByCount[tiers.length];
 
       const circles = tiers.map((color, idx) => {
         const r = radii[idx];
         const isOuter = idx === 0;
-        const stroke = isOuter ? outerStroke : 'rgba(15,23,42,0.22)';
-        const strokeWidth = isOuter ? outerStrokeWidth : 0.75;
+        const stroke = isOuter ? outerStroke : 'rgba(255,255,255,0.55)';
+        const strokeWidth = isOuter ? outerStrokeWidth : 0.85;
         const dash = isOuter ? outerDash : '';
         return `<circle cx="16" cy="16" r="${r}" fill="${color}" stroke="${stroke}" stroke-width="${strokeWidth}" ${dash} />`;
       }).join('');
@@ -226,13 +230,13 @@
     legend.onAdd = () => {
       const div = L.DomUtil.create('div', 'panel');
       div.innerHTML = `
-        <strong>Concentric Bands</strong><br>
-        <span class="ring-icon" style="background:${COLORS.low};"></span> Low (Outer)<br>
-        <span class="ring-icon" style="background:${COLORS.mid};"></span> Mid (Middle)<br>
-        <span class="ring-icon" style="background:${COLORS.high};"></span> High (Center)<br>
+        <strong>Bands</strong><br>
+        <span class="ring-icon" style="background:${COLORS.low}; border:1px solid rgba(255,255,255,0.8);"></span> Low (Outer)<br>
+        <span class="ring-icon" style="background:${COLORS.mid}; border:1px solid rgba(255,255,255,0.8);"></span> Mid (Middle)<br>
+        <span class="ring-icon" style="background:${COLORS.high}; border:1px solid rgba(255,255,255,0.8);"></span> High (Center)<br>
         <hr>
         <span class="ring-icon" style="background:#111827; border:1.5px dashed #fbbf24;"></span> Future<br>
-        <span class="ring-icon" style="background:#374151; border:1.5px dotted #9ca3af;"></span> Decommissioned
+        <span class="ring-icon" style="background:#374151; border:1.5px dotted #d1d5db;"></span> Decommissioned
       `;
       return div;
     };
