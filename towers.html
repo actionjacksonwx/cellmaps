@@ -20,7 +20,7 @@
     .panel {
       background: #fff; padding: 10px 14px; border-radius: 6px;
       box-shadow: 0 2px 6px rgba(0,0,0,0.35); font-size: 13px; line-height: 1.5;
-      max-height: 60vh; overflow-y: auto;
+      max-height: 65vh; overflow-y: auto;
     }
     .panel label { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
     .panel hr { border: 0; border-top: 1px solid #e5e7eb; margin: 8px 0; }
@@ -40,12 +40,26 @@
     .emoji-cell { border-color: #d1d5db; background: #1c1924; }
     .emoji-longlines { border-color: #cbd5e1; background: #221c18; }
 
-    /* Centered badge strip at higher zoom */
+    /* Centered badge strip at mid zoom */
     .badge-strip {
       display: inline-flex; align-items: center; justify-content: center; gap: 2px;
       transform: translate(-50%, -50%);
       filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
     }
+
+    /* Mixed vertical/horizontal elevation stack at high zoom */
+    .badge-stack {
+      display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
+      transform: translate(-50%, -100%);
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7));
+    }
+    .badge-stack::after {
+      content: ""; width: 2px; height: 6px; background: rgba(255, 255, 255, 0.75);
+    }
+    .stack-tier {
+      display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+    }
+
     .tower-badge {
       color: #fff; font-size: 10px; font-weight: 700; padding: 2px 5px;
       border-radius: 3px; border: 1px solid rgba(255,255,255,0.85); line-height: 1.1; white-space: nowrap;
@@ -120,6 +134,7 @@
   <script>
     const BADGE_ZOOM_THRESHOLD = 13;
     const SMALL_CELL_ICON_ZOOM_THRESHOLD = 14;
+    const STACK_ZOOM_THRESHOLD = 15;
 
     const map = L.map('map').setView([32.2988, -90.1848], 8);
 
@@ -162,7 +177,7 @@
 
     const TOWER_TYPES = [
       { key: 'TV',           label: 'TV',  color: '#111827', name: 'Television' },
-      { key: 'radio',        label: 'FM',  color: '#4b5563', name: 'Radio' },
+      { key: 'radio',        label: 'RAD', color: '#4b5563', name: 'Radio' },
       { key: 'longlines',    label: 'LL',  color: '#78350f', name: 'AT&T Long Lines' },
       { key: 'AT&T',         label: 'ATT', color: '#00a8e0', name: 'AT&T',          icon: 'icons/att.png' },
       { key: 'C-Spire',      label: 'CSP', color: '#0284c7', name: 'C Spire',       icon: 'icons/cspire.png' },
@@ -173,13 +188,23 @@
       { key: 'Verizon',      label: 'VZW', color: '#cd040b', name: 'Verizon',       icon: 'icons/verizon.png' }
     ];
 
+    const CURRENT_CARRIERS = [
+      { key: 'AT&T',         label: 'AT&T',          id: 'chk-curr-att' },
+      { key: 'C-Spire',      label: 'C Spire',       id: 'chk-curr-cspire' },
+      { key: 'MSWIN',        label: 'MSWIN',         id: 'chk-curr-mswin' },
+      { key: 'Pine Belt',    label: 'Pine Belt',     id: 'chk-curr-pinebelt' },
+      { key: 'SouthernLinc', label: 'Southern Linc', id: 'chk-curr-southernlinc' },
+      { key: 'T-Mobile',     label: 'T-Mobile',      id: 'chk-curr-tmobile' },
+      { key: 'Verizon',      label: 'Verizon',       id: 'chk-curr-verizon' }
+    ];
+
     const FORMER_CARRIERS = [
       { key: 'former Sprint',  label: 'Sprint',         id: 'chk-former-sprint' },
       { key: 'former Nextel',  label: 'Nextel',         id: 'chk-former-nextel' },
       { key: 'former Boost',   label: 'Boost Infinite', id: 'chk-former-boost' }
     ];
 
-    const CELLULAR_KEYS = ['AT&T', 'C-Spire', 'MSWIN', 'Pine Belt', 'SouthernLinc', 'T-Mobile', 'Verizon'];
+    const CELLULAR_KEYS = CURRENT_CARRIERS.map(c => c.key);
 
     function getPriorityEmojiMeta(tower) {
       if (isTrue(tower.TV)) return { emoji: '📺', cls: 'emoji-tv' };
@@ -210,6 +235,39 @@
         img.replaceWith(createChipElement(t, statusClass, forLegend));
       }, { once: true });
       return img;
+    }
+
+    function parseRackTiers(tower) {
+      const activeTypes = TOWER_TYPES.filter(t => isTrue(tower[t.key]));
+      const raw = String(tower.rack_order || '').trim();
+      if (!raw) return null;
+
+      const byToken = new Map();
+      activeTypes.forEach(t => {
+        [t.key, t.label, t.name].forEach(v => {
+          byToken.set(String(v).trim().toLowerCase(), t);
+        });
+      });
+
+      const usedKeys = new Set();
+      const tiers = raw
+        .split(/[>|]/)
+        .map(tierStr =>
+          tierStr
+            .split(/[+/]/)
+            .map(tok => byToken.get(tok.trim().toLowerCase()))
+            .filter(t => {
+              if (!t || usedKeys.has(t.key)) return false;
+              usedKeys.add(t.key);
+              return true;
+            })
+        )
+        .filter(group => group.length > 0);
+
+      const leftover = activeTypes.filter(t => !usedKeys.has(t.key));
+      if (leftover.length) tiers.push(leftover);
+
+      return tiers;
     }
 
     function createSmallCellIcon(tower, zoom, statusClass) {
@@ -294,10 +352,31 @@
         });
       }
 
+      const matches = TOWER_TYPES.filter(t => isTrue(tower[t.key]));
+      const tiers = zoom >= STACK_ZOOM_THRESHOLD ? parseRackTiers(tower) : null;
+
+      if (tiers && tiers.length) {
+        const stack = document.createElement('div');
+        stack.className = 'badge-stack';
+
+        tiers.forEach(group => {
+          const tierRow = document.createElement('div');
+          tierRow.className = 'stack-tier';
+          group.forEach(t => tierRow.appendChild(createTenantBadgeElement(t, statusClass, false)));
+          stack.appendChild(tierRow);
+        });
+
+        return L.divIcon({
+          className: '',
+          html: stack,
+          iconSize: [0, 0],
+          popupAnchor: [0, -24]
+        });
+      }
+
       const strip = document.createElement('div');
       strip.className = 'badge-strip';
 
-      const matches = TOWER_TYPES.filter(t => isTrue(tower[t.key]));
       if (matches.length) {
         matches.forEach(t => strip.appendChild(createTenantBadgeElement(t, statusClass, false)));
       } else {
@@ -353,16 +432,17 @@
     const visibleLayer = L.layerGroup().addTo(map);
     const allRecords = [];
 
-    function getActiveFormerFilters() {
-      return FORMER_CARRIERS
-        .filter(f => document.getElementById(f.id)?.checked)
-        .map(f => f.key);
+    function getCheckedKeys(list) {
+      return list
+        .filter(item => document.getElementById(item.id)?.checked)
+        .map(item => item.key);
     }
 
     function refreshVisibleMarkers() {
       const showFuture = document.getElementById('chk-future')?.checked ?? false;
       const showDecomm = document.getElementById('chk-decomm')?.checked ?? false;
-      const activeFormerKeys = getActiveFormerFilters();
+      const activeCurrentKeys = getCheckedKeys(CURRENT_CARRIERS);
+      const activeFormerKeys = getCheckedKeys(FORMER_CARRIERS);
       const z = map.getZoom();
 
       visibleLayer.clearLayers();
@@ -371,6 +451,11 @@
         if (status === 'future' && !showFuture) return;
         if (status === 'decommissioned' && !showDecomm) return;
         if (status !== 'future' && status !== 'decommissioned' && status !== 'active') return;
+
+        if (activeCurrentKeys.length > 0) {
+          const matchesCurrent = activeCurrentKeys.some(key => isTrue(tower[key]));
+          if (!matchesCurrent) return;
+        }
 
         if (activeFormerKeys.length > 0) {
           const matchesFormer = activeFormerKeys.some(key => isTrue(tower[key]));
@@ -418,11 +503,17 @@
     const toggleControl = L.control({ position: 'topright' });
     toggleControl.onAdd = () => {
       const div = L.DomUtil.create('div', 'panel');
+      const currentInputs = CURRENT_CARRIERS.map(c =>
+        `<label><input type="checkbox" id="${c.id}"> ${c.label}</label>`
+      ).join('');
       const formerInputs = FORMER_CARRIERS.map(f =>
         `<label><input type="checkbox" id="${f.id}"> Former ${f.label}</label>`
       ).join('');
 
       div.innerHTML = `
+        <strong>Current Carriers</strong>
+        ${currentInputs}
+        <hr>
         <strong>Tower Status</strong>
         <label><input type="checkbox" id="chk-future"> Show Future</label>
         <label><input type="checkbox" id="chk-decomm"> Show Decommissioned</label>
@@ -435,7 +526,12 @@
     };
     toggleControl.addTo(map);
 
-    ['chk-future', 'chk-decomm', ...FORMER_CARRIERS.map(f => f.id)].forEach(id => {
+    [
+      ...CURRENT_CARRIERS.map(c => c.id),
+      'chk-future',
+      'chk-decomm',
+      ...FORMER_CARRIERS.map(f => f.id)
+    ].forEach(id => {
       document.getElementById(id).addEventListener('change', refreshVisibleMarkers);
     });
 
