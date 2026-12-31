@@ -81,9 +81,9 @@
     map.on('baselayerchange', (e) => syncTileTheme(e.layer));
 
     const COLORS = {
-      low: '#ff65b0',   // Outer ring: Low Band
-      mid: '#ff3b9e',   // Middle ring: Mid Band
-      high: '#96004e'   // Center dot: High Band
+      low: '#ff65b0',   // Low Band
+      mid: '#ff3b9e',   // Mid Band
+      high: '#96004e'   // High Band
     };
 
     const isTrue = (val) => val === true || String(val).trim().toLowerCase() === 'true';
@@ -119,14 +119,20 @@
       if (hasLow) tiers.push(COLORS.low);
       if (hasMid) tiers.push(COLORS.mid);
       if (hasHigh) tiers.push(COLORS.high);
-      if (tiers.length === 0) tiers.push('#6b7280');
 
-      const radiiByCount = {
-        1: [10.8],
-        2: [12.4, 6.8],
-        3: [13.2, 8.8, 4.4]
-      };
-      const radii = radiiByCount[tiers.length];
+      let radii;
+      if (tiers.length === 0) {
+        tiers.push('#6b7280');
+        radii = [10.6];
+      } else if (hasLow) {
+        if (tiers.length === 3) radii = [13.2, 8.8, 4.4];
+        else if (tiers.length === 2) radii = [13.2, 7.6];
+        else radii = [13.2];
+      } else if (hasMid) {
+        radii = tiers.length === 2 ? [10.6, 5.6] : [10.6];
+      } else {
+        radii = [7.6];
+      }
 
       const circles = tiers.map((color, idx) => {
         const r = radii[idx];
@@ -225,9 +231,9 @@
       const div = L.DomUtil.create('div', 'panel');
       div.innerHTML = `
         <strong>Bands</strong><br>
-        <span class="ring-icon" style="background:${COLORS.low}; border:1px solid rgba(255,255,255,0.8);"></span> Low (Outer)<br>
-        <span class="ring-icon" style="background:${COLORS.mid}; border:1px solid rgba(255,255,255,0.8);"></span> Mid (Middle)<br>
-        <span class="ring-icon" style="background:${COLORS.high}; border:1px solid rgba(255,255,255,0.8);"></span> High (Center)<br>
+        <span class="ring-icon" style="background:${COLORS.low}; border:1px solid rgba(255,255,255,0.8);"></span> Low<br>
+        <span class="ring-icon" style="background:${COLORS.mid}; border:1px solid rgba(255,255,255,0.8);"></span> Mid<br>
+        <span class="ring-icon" style="background:${COLORS.high}; border:1px solid rgba(255,255,255,0.8);"></span> High<br>
         <hr>
         <span class="ring-icon" style="background:#111827; border:1.5px dashed #fbbf24;"></span> Future<br>
         <span class="ring-icon" style="background:#374151; border:1.5px dotted #d1d5db;"></span> Decommissioned
