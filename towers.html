@@ -35,6 +35,10 @@
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
       box-sizing: border-box;
     }
+    .emoji-pin.inline-pin {
+      width: 20px; height: 20px; font-size: 11px;
+      box-shadow: none;
+    }
     .emoji-tv { border-color: #e5e7eb; background: #111827; }
     .emoji-radio { border-color: #cbd5e1; background: #18202c; }
     .emoji-cell { border-color: #d1d5db; background: #1c1924; }
@@ -134,7 +138,7 @@
   <script>
     const BADGE_ZOOM_THRESHOLD = 13;
     const SMALL_CELL_ICON_ZOOM_THRESHOLD = 14;
-    const STACK_ZOOM_THRESHOLD = 15;
+    const STACK_ZOOM_THRESHOLD = 14;
 
     const map = L.map('map').setView([32.2988, -90.1848], 8);
 
@@ -176,17 +180,17 @@
     const isTrue = (val) => val === true || String(val).trim().toLowerCase() === 'true';
 
     const TOWER_TYPES = [
-      { key: 'TV',           label: 'TV',  color: '#111827', name: 'Television' },
-      { key: 'radio',        label: 'RAD', color: '#4b5563', name: 'Radio' },
+      { key: 'TV',           label: 'TV',  color: '#111827', name: 'Television',        emoji: '📺', emojiCls: 'emoji-tv' },
+      { key: 'radio',        label: 'RAD', color: '#4b5563', name: 'Radio',             emoji: '📻', emojiCls: 'emoji-radio' },
       { key: 'NWR',          label: 'NWR', color: '#0f766e', name: 'NOAA Weather Radio', icon: 'icons/nwr.png' },
-      { key: 'longlines',    label: 'LL',  color: '#78350f', name: 'AT&T Long Lines', icon: 'icons/longlines.png'  },
-      { key: 'AT&T',         label: 'ATT', color: '#00a8e0', name: 'AT&T',          icon: 'icons/att.png' },
-      { key: 'C-Spire',      label: 'CSP', color: '#0284c7', name: 'C Spire',       icon: 'icons/cspire.png' },
-      { key: 'MSWIN',        label: 'MSW', color: '#1e3a8a', name: 'MSWIN',         icon: 'icons/mswin.png' },
-      { key: 'Pine Belt',    label: 'PB',  color: '#166534', name: 'Pine Belt',     icon: 'icons/pinebelt.png' },
-      { key: 'SouthernLinc', label: 'SL',  color: '#ea580c', name: 'Southern Linc', icon: 'icons/southernlinc.png' },
-      { key: 'T-Mobile',     label: 'TMO', color: '#e20074', name: 'T-Mobile',      icon: 'icons/tmobile.png' },
-      { key: 'Verizon',      label: 'VZW', color: '#cd040b', name: 'Verizon',       icon: 'icons/verizon.png' }
+      { key: 'longlines',    label: 'LL',  color: '#78350f', name: 'AT&T Long Lines',    icon: 'icons/longlines.png' },
+      { key: 'AT&T',         label: 'ATT', color: '#00a8e0', name: 'AT&T',               icon: 'icons/att.png' },
+      { key: 'C-Spire',      label: 'CSP', color: '#0284c7', name: 'C Spire',            icon: 'icons/cspire.png' },
+      { key: 'MSWIN',        label: 'MSW', color: '#1e3a8a', name: 'MSWIN',              icon: 'icons/mswin.png' },
+      { key: 'Pine Belt',    label: 'PB',  color: '#166534', name: 'Pine Belt',          icon: 'icons/pinebelt.png' },
+      { key: 'SouthernLinc', label: 'SL',  color: '#ea580c', name: 'Southern Linc',      icon: 'icons/southernlinc.png' },
+      { key: 'T-Mobile',     label: 'TMO', color: '#e20074', name: 'T-Mobile',           icon: 'icons/tmobile.png' },
+      { key: 'Verizon',      label: 'VZW', color: '#cd040b', name: 'Verizon',            icon: 'icons/verizon.png' }
     ];
 
     const CURRENT_CARRIERS = [
@@ -215,6 +219,13 @@
       return { emoji: '🗼', cls: '' };
     }
 
+    function createEmojiPinElement(emoji, cls, statusClass, inline = false) {
+      const pin = document.createElement('div');
+      pin.className = `emoji-pin ${cls} ${inline ? 'inline-pin' : ''} ${statusClass}`.trim();
+      pin.textContent = emoji;
+      return pin;
+    }
+
     function createChipElement(t, statusClass, forLegend = false) {
       const span = document.createElement('span');
       span.className = forLegend ? 'legend-chip' : `tower-badge ${statusClass}`;
@@ -225,6 +236,12 @@
     }
 
     function createTenantBadgeElement(t, statusClass, forLegend = false) {
+      if (!forLegend && t.emoji) {
+        const pin = createEmojiPinElement(t.emoji, t.emojiCls || '', statusClass, true);
+        pin.title = t.name;
+        return pin;
+      }
+
       if (!t.icon) return createChipElement(t, statusClass, forLegend);
 
       const img = document.createElement('img');
@@ -339,10 +356,8 @@
 
       if (zoom < BADGE_ZOOM_THRESHOLD) {
         const { emoji, cls } = getPriorityEmojiMeta(tower);
-        const pin = document.createElement('div');
-        pin.className = `emoji-pin ${cls} ${statusClass}`.trim();
+        const pin = createEmojiPinElement(emoji, cls, statusClass, false);
         pin.title = tower.city || 'Tower';
-        pin.textContent = emoji;
 
         return L.divIcon({
           className: '',
@@ -381,11 +396,9 @@
       if (matches.length) {
         matches.forEach(t => strip.appendChild(createTenantBadgeElement(t, statusClass, false)));
       } else {
-        strip.appendChild(createChipElement(
-          { label: 'TWR', color: '#6b7280', name: 'Other Tower' },
-          statusClass,
-          false
-        ));
+        const genericPin = createEmojiPinElement('🗼', '', statusClass, true);
+        genericPin.title = 'Other Tower';
+        strip.appendChild(genericPin);
       }
 
       return L.divIcon({
