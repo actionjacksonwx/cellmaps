@@ -481,7 +481,7 @@
   },
   {
     "city": "Jackson, MS",
-    "city_detail": "McDowell/McFadden",
+    "city_detail": "McFadden",
     "eNB": 12211,
     "gNB": 1573221,
     "lat": 32.27168,
@@ -507,6 +507,51 @@
     "high_band": "",
     "year": 2019,
     "owner": "Crown Castle South LLC",
+    "description": ""
+  },
+  {
+    "city": "Jackson, MS",
+    "city_detail": "I-220/Northside",
+    "eNB": 65782,
+    "gNB": "",
+    "lat": 32.35264,
+    "lon": -90.24645,
+    "status": "Active",
+    "low_band": "",
+    "mid_band": "TRUE",
+    "high_band": "",
+    "year": "<2007",
+    "owner": "American Towers LLC",
+    "description": ""
+  },
+  {
+    "city": "Jackson, MS",
+    "city_detail": "Medical Mall",
+    "eNB": 65781,
+    "gNB": 1573215,
+    "lat": 32.33391,
+    "lon": -90.20064,
+    "status": "Active",
+    "low_band": "TRUE",
+    "mid_band": "TRUE",
+    "high_band": "TRUE",
+    "year": "<2007",
+    "owner": "City of Jackson Mississippi",
+    "description": ""
+  },
+  {
+    "city": "Jackson, MS",
+    "city_detail": "Oak Forest",
+    "eNB": 65622,
+    "gNB": 1573145,
+    "lat": 32.26687,
+    "lon": -90.24739,
+    "status": "Active",
+    "low_band": "TRUE",
+    "mid_band": "TRUE",
+    "high_band": "",
+    "year": "<2011",
+    "owner": "City of Jackson Mississippi",
     "description": ""
   }
 ]
