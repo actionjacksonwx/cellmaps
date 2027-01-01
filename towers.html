@@ -25,8 +25,9 @@
     .panel label { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
     .panel hr { border: 0; border-top: 1px solid #e5e7eb; margin: 8px 0; }
 
-    /* Compact search box + dropdown */
+    /* Compact search box + upward dropdown in bottomleft */
     .search-panel {
+      position: relative;
       background: #fff; padding: 6px 8px; border-radius: 6px;
       box-shadow: 0 2px 6px rgba(0,0,0,0.35); width: 240px; font-size: 13px;
     }
@@ -44,17 +45,20 @@
     }
     .search-clear:hover { color: #0f172a; }
     .search-results {
-      margin-top: 6px; max-height: 240px; overflow-y: auto;
-      border-top: 1px solid #e5e7eb; display: none;
+      position: absolute; left: 0; right: 0; bottom: calc(100% + 6px);
+      background: #fff; border-radius: 6px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+      max-height: 240px; overflow-y: auto;
+      border: 1px solid #e5e7eb; display: none; z-index: 1000;
     }
     .search-item {
-      padding: 6px 4px; border-bottom: 1px solid #f1f5f9; cursor: pointer;
+      padding: 6px 8px; border-bottom: 1px solid #f1f5f9; cursor: pointer;
     }
     .search-item:last-child { border-bottom: 0; }
     .search-item:hover { background: #f1f5f9; }
     .search-item-title { font-weight: 600; font-size: 12px; color: #0f172a; }
     .search-item-sub { font-size: 11px; color: #475569; margin-top: 1px; }
-    .search-empty { padding: 6px 4px; font-size: 12px; color: #64748b; }
+    .search-empty { padding: 6px 8px; font-size: 12px; color: #64748b; }
 
     /* Slightly smaller neutral-bordered emoji circles at lower zoom */
     .emoji-pin {
@@ -476,6 +480,7 @@
 
     const visibleLayer = L.layerGroup().addTo(map);
     const allRecords = [];
+    let pendingPopupHandler = null;
 
     function getCheckedKeys(list) {
       return list
@@ -533,6 +538,11 @@
     function focusTowerRecord(record) {
       const { marker, tower, status } = record;
 
+      if (pendingPopupHandler) {
+        map.off('moveend', pendingPopupHandler);
+        pendingPopupHandler = null;
+      }
+
       // Ensure status toggles allow this tower to be shown
       if (status === 'future') {
         const chk = document.getElementById('chk-future');
@@ -560,11 +570,24 @@
 
       refreshVisibleMarkers();
 
+      const targetLatLng = marker.getLatLng();
       const targetZoom = Math.max(map.getZoom(), 15);
-      map.setView(marker.getLatLng(), targetZoom, { animate: true });
-      setTimeout(() => {
+      const alreadyAtTarget =
+        map.getCenter().distanceTo(targetLatLng) < 1 && map.getZoom() === targetZoom;
+
+      if (alreadyAtTarget) {
         marker.openPopup();
-      }, 150);
+        return;
+      }
+
+      pendingPopupHandler = () => {
+        pendingPopupHandler = null;
+        if (visibleLayer.hasLayer(marker)) {
+          marker.openPopup();
+        }
+      };
+      map.once('moveend', pendingPopupHandler);
+      map.setView(targetLatLng, targetZoom, { animate: true });
     }
 
     fetch('data/towers.json')
@@ -603,15 +626,15 @@
       })
       .catch(err => console.error(err));
 
-    const searchControl = L.control({ position: 'topleft' });
+    const searchControl = L.control({ position: 'bottomleft' });
     searchControl.onAdd = () => {
       const div = L.DomUtil.create('div', 'search-panel');
       div.innerHTML = `
+        <div id="tower-search-results" class="search-results"></div>
         <div class="search-input-wrap">
           <input type="text" id="tower-search" class="search-input" placeholder="Search towers..." autocomplete="off" />
           <button type="button" id="tower-search-clear" class="search-clear" title="Clear">&times;</button>
         </div>
-        <div id="tower-search-results" class="search-results"></div>
       `;
       L.DomEvent.disableClickPropagation(div);
       L.DomEvent.disableScrollPropagation(div);
@@ -671,7 +694,8 @@
         sub.textContent = subParts.join(' • ') || 'No details listed';
 
         item.append(title, sub);
-        item.addEventListener('click', () => {
+        item.addEventListener('click', (e) => {
+          e.stopPropagation();
           searchResults.style.display = 'none';
           focusTowerRecord(record);
         });
