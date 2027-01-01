@@ -25,6 +25,37 @@
     .panel label { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
     .panel hr { border: 0; border-top: 1px solid #e5e7eb; margin: 8px 0; }
 
+    /* Compact search box + dropdown */
+    .search-panel {
+      background: #fff; padding: 6px 8px; border-radius: 6px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35); width: 240px; font-size: 13px;
+    }
+    .search-input-wrap {
+      display: flex; align-items: center; gap: 4px;
+    }
+    .search-input {
+      width: 100%; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 4px;
+      font-size: 12px; outline: none; box-sizing: border-box;
+    }
+    .search-input:focus { border-color: #3b82f6; }
+    .search-clear {
+      border: 0; background: transparent; color: #64748b; cursor: pointer;
+      font-size: 14px; line-height: 1; padding: 2px 4px; display: none;
+    }
+    .search-clear:hover { color: #0f172a; }
+    .search-results {
+      margin-top: 6px; max-height: 240px; overflow-y: auto;
+      border-top: 1px solid #e5e7eb; display: none;
+    }
+    .search-item {
+      padding: 6px 4px; border-bottom: 1px solid #f1f5f9; cursor: pointer;
+    }
+    .search-item:last-child { border-bottom: 0; }
+    .search-item:hover { background: #f1f5f9; }
+    .search-item-title { font-weight: 600; font-size: 12px; color: #0f172a; }
+    .search-item-sub { font-size: 11px; color: #475569; margin-top: 1px; }
+    .search-empty { padding: 6px 4px; font-size: 12px; color: #64748b; }
+
     /* Slightly smaller neutral-bordered emoji circles at lower zoom */
     .emoji-pin {
       width: 24px; height: 24px; border-radius: 50%;
@@ -483,6 +514,59 @@
 
     map.on('zoomend', refreshVisibleMarkers);
 
+    function buildSearchText(tower) {
+      const tenants = TOWER_TYPES.filter(t => isTrue(tower[t.key])).flatMap(t => [t.name, t.label, t.key]);
+      const formers = FORMER_CARRIERS.filter(f => isTrue(tower[f.key])).map(f => `former ${f.label}`);
+      return [
+        tower.city,
+        tower.city_detail,
+        tower.owner,
+        tower.description,
+        tower.year,
+        tower.status,
+        isTrue(tower.small_cell) ? 'small cell' : '',
+        ...tenants,
+        ...formers
+      ].filter(Boolean).join(' ').toLowerCase();
+    }
+
+    function focusTowerRecord(record) {
+      const { marker, tower, status } = record;
+
+      // Ensure status toggles allow this tower to be shown
+      if (status === 'future') {
+        const chk = document.getElementById('chk-future');
+        if (chk) chk.checked = true;
+      } else if (status === 'decommissioned') {
+        const chk = document.getElementById('chk-decomm');
+        if (chk) chk.checked = true;
+      }
+
+      // Clear carrier filters if they would hide the selected tower
+      const activeCurr = getCheckedKeys(CURRENT_CARRIERS);
+      if (activeCurr.length > 0 && !activeCurr.some(key => isTrue(tower[key]))) {
+        CURRENT_CARRIERS.forEach(c => {
+          const el = document.getElementById(c.id);
+          if (el) el.checked = false;
+        });
+      }
+      const activeFormer = getCheckedKeys(FORMER_CARRIERS);
+      if (activeFormer.length > 0 && !activeFormer.some(key => isTrue(tower[key]))) {
+        FORMER_CARRIERS.forEach(f => {
+          const el = document.getElementById(f.id);
+          if (el) el.checked = false;
+        });
+      }
+
+      refreshVisibleMarkers();
+
+      const targetZoom = Math.max(map.getZoom(), 15);
+      map.setView(marker.getLatLng(), targetZoom, { animate: true });
+      setTimeout(() => {
+        marker.openPopup();
+      }, 150);
+    }
+
     fetch('data/towers.json')
       .then(res => {
         if (!res.ok) throw new Error('Could not load data/towers.json');
@@ -500,7 +584,12 @@
           const marker = L.marker([lat, lon], { icon: createTowerIcon(tower, map.getZoom()) })
             .bindPopup(buildPopup(tower));
 
-          allRecords.push({ marker, tower, status });
+          allRecords.push({
+            marker,
+            tower,
+            status,
+            searchText: buildSearchText(tower)
+          });
 
           if (status === 'active') {
             bounds.push([lat, lon]);
@@ -513,6 +602,89 @@
         refreshVisibleMarkers();
       })
       .catch(err => console.error(err));
+
+    const searchControl = L.control({ position: 'topleft' });
+    searchControl.onAdd = () => {
+      const div = L.DomUtil.create('div', 'search-panel');
+      div.innerHTML = `
+        <div class="search-input-wrap">
+          <input type="text" id="tower-search" class="search-input" placeholder="Search towers..." autocomplete="off" />
+          <button type="button" id="tower-search-clear" class="search-clear" title="Clear">&times;</button>
+        </div>
+        <div id="tower-search-results" class="search-results"></div>
+      `;
+      L.DomEvent.disableClickPropagation(div);
+      L.DomEvent.disableScrollPropagation(div);
+      return div;
+    };
+    searchControl.addTo(map);
+
+    const searchInput = document.getElementById('tower-search');
+    const searchClear = document.getElementById('tower-search-clear');
+    const searchResults = document.getElementById('tower-search-results');
+
+    function renderSearchResults() {
+      const q = searchInput.value.trim().toLowerCase();
+      searchClear.style.display = q ? 'inline-block' : 'none';
+      searchResults.innerHTML = '';
+
+      if (!q) {
+        searchResults.style.display = 'none';
+        return;
+      }
+
+      const matches = allRecords
+        .filter(r => r.searchText.includes(q))
+        .slice(0, 25);
+
+      searchResults.style.display = 'block';
+
+      if (!matches.length) {
+        const empty = document.createElement('div');
+        empty.className = 'search-empty';
+        empty.textContent = 'No matching towers found.';
+        searchResults.appendChild(empty);
+        return;
+      }
+
+      matches.forEach(record => {
+        const { tower } = record;
+        const status = (tower.status || 'Active').trim();
+        const sClass = status.toLowerCase() === 'future' ? 'status-future'
+                     : status.toLowerCase() === 'decommissioned' ? 'status-decommissioned'
+                     : 'status-active';
+
+        const item = document.createElement('div');
+        item.className = 'search-item';
+
+        const title = document.createElement('div');
+        title.className = 'search-item-title';
+        const nameText = tower.city_detail ? `${tower.city} — ${tower.city_detail}` : (tower.city || 'Tower');
+        title.innerHTML = `${nameText} <span class="status-badge ${sClass}">${status}</span>`;
+
+        const tenants = TOWER_TYPES.filter(t => isTrue(tower[t.key])).map(t => t.label);
+        const subParts = [];
+        if (tenants.length) subParts.push(tenants.join(', '));
+        if (tower.owner) subParts.push(tower.owner);
+        const sub = document.createElement('div');
+        sub.className = 'search-item-sub';
+        sub.textContent = subParts.join(' • ') || 'No details listed';
+
+        item.append(title, sub);
+        item.addEventListener('click', () => {
+          searchResults.style.display = 'none';
+          focusTowerRecord(record);
+        });
+        searchResults.appendChild(item);
+      });
+    }
+
+    searchInput.addEventListener('input', renderSearchResults);
+    searchClear.addEventListener('click', () => {
+      searchInput.value = '';
+      renderSearchResults();
+      searchInput.focus();
+    });
 
     const toggleControl = L.control({ position: 'topright' });
     toggleControl.onAdd = () => {
