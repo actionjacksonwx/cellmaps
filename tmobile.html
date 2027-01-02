@@ -48,11 +48,11 @@
       50% { box-shadow: 0 0 0 6px rgba(2, 132, 199, 0); }
     }
 
-    .user-loc-dot {
-      width: 14px; height: 14px; border-radius: 50%;
-      background: #38bdf8; border: 2px solid #fff;
-      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.35);
-    }
+.user-loc-dot {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: #facc15; border: 2px solid #0f172a;
+  box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.4);
+}
 
     .nearest-toast {
       position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
@@ -485,9 +485,9 @@
           }
 
           if (!userAccuracyCircle) {
-            userAccuracyCircle = L.circle(userLatLng, {
-              radius: accuracy, color: '#38bdf8', weight: 1, fillOpacity: 0.12
-            }).addTo(map);
+userAccuracyCircle = L.circle(userLatLng, {
+  radius: accuracy, color: '#facc15', weight: 1.5, fillOpacity: 0.14
+}).addTo(map);
           } else {
             userAccuracyCircle.setLatLng(userLatLng).setRadius(accuracy);
           }
