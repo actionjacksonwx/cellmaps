@@ -27,6 +27,83 @@
       display: inline-block; width: 14px; height: 14px; border-radius: 50%;
       margin-right: 6px; vertical-align: middle; box-sizing: border-box;
     }
+
+    /* Compact icon-only geolocation buttons */
+    .geo-controls {
+      display: flex; flex-direction: column; gap: 4px; align-items: center;
+    }
+    .geo-btn {
+      width: 30px; height: 30px; padding: 0;
+      background: #fff; color: #0f172a; border: 0; border-radius: 6px;
+      font-size: 15px; line-height: 1; cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .geo-btn:hover:not(:disabled) { background: #f1f5f9; }
+    .geo-btn.active { background: #0284c7; color: #fff; }
+    .geo-btn.locating { animation: pulse-geo 1.2s ease-in-out infinite; }
+    .geo-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    @keyframes pulse-geo {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(2, 132, 199, 0.55); }
+      50% { box-shadow: 0 0 0 6px rgba(2, 132, 199, 0); }
+    }
+
+    .user-loc-dot {
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #38bdf8; border: 2px solid #fff;
+      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.35);
+    }
+
+    .nearest-toast {
+      position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 999px; padding: 7px 14px; font-size: 12px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      display: none; align-items: center; gap: 8px; z-index: 1100;
+      max-width: calc(100vw - 32px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .nearest-toast button {
+      background: transparent; border: 0; color: #7dd3fc; font-weight: 600;
+      font-size: 12px; cursor: pointer; padding: 0;
+    }
+    .nearest-toast .toast-close { color: #94a3b8; margin-left: 2px; }
+
+    /* Compact search box + upward dropdown in bottomleft */
+    .search-panel {
+      position: relative;
+      background: #fff; padding: 6px 8px; border-radius: 6px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35); width: 240px; font-size: 13px;
+    }
+    .search-input-wrap {
+      display: flex; align-items: center; gap: 4px;
+    }
+    .search-input {
+      width: 100%; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 4px;
+      font-size: 12px; outline: none; box-sizing: border-box;
+    }
+    .search-input:focus { border-color: #3b82f6; }
+    .search-clear {
+      border: 0; background: transparent; color: #64748b; cursor: pointer;
+      font-size: 14px; line-height: 1; padding: 2px 4px; display: none;
+    }
+    .search-clear:hover { color: #0f172a; }
+    .search-results {
+      position: absolute; left: 0; right: 0; bottom: calc(100% + 6px);
+      background: #fff; border-radius: 6px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+      max-height: 240px; overflow-y: auto;
+      border: 1px solid #e5e7eb; display: none; z-index: 1000;
+    }
+    .search-item {
+      padding: 6px 8px; border-bottom: 1px solid #f1f5f9; cursor: pointer;
+    }
+    .search-item:last-child { border-bottom: 0; }
+    .search-item:hover { background: #f1f5f9; }
+    .search-item-title { font-weight: 600; font-size: 12px; color: #0f172a; }
+    .search-item-sub { font-size: 11px; color: #475569; margin-top: 1px; }
+    .search-empty { padding: 6px 8px; font-size: 12px; color: #64748b; }
+
     .popup-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
     .popup-meta { font-size: 12px; color: #374151; line-height: 1.45; }
     .status-badge {
@@ -91,6 +168,8 @@
     const activeLayer = L.layerGroup().addTo(map);
     const futureLayer = L.layerGroup();         // Default OFF
     const decommLayer = L.layerGroup();         // Default OFF
+    const allRecords = [];
+    let pendingPopupHandler = null;
 
     function createConcentricBandIcon(site) {
       const hasLow = isTrue(site.low_band);
@@ -172,6 +251,73 @@
       `;
     }
 
+    function getBandsSummary(site) {
+      const bands = [];
+      if (isTrue(site.low_band)) bands.push('Low');
+      if (isTrue(site.mid_band)) bands.push('Mid');
+      if (isTrue(site.high_band)) bands.push('High');
+      return bands;
+    }
+
+    function buildSearchText(site) {
+      return [
+        site.city,
+        site.city_detail,
+        site.eNB,
+        site.gNB,
+        site.owner,
+        site.description,
+        site.year,
+        site.status,
+        ...getBandsSummary(site)
+      ].filter(Boolean).join(' ').toLowerCase();
+    }
+
+    function ensureSiteLayerVisible(status, layer) {
+      if (status === 'future') {
+        const chk = document.getElementById('chk-future');
+        if (chk) chk.checked = true;
+        if (!map.hasLayer(futureLayer)) map.addLayer(futureLayer);
+      } else if (status === 'decommissioned') {
+        const chk = document.getElementById('chk-decomm');
+        if (chk) chk.checked = true;
+        if (!map.hasLayer(decommLayer)) map.addLayer(decommLayer);
+      } else if (!map.hasLayer(activeLayer)) {
+        map.addLayer(activeLayer);
+      }
+      return layer;
+    }
+
+    function focusSiteRecord(record) {
+      const { marker, status, layer } = record;
+
+      if (pendingPopupHandler) {
+        map.off('moveend', pendingPopupHandler);
+        pendingPopupHandler = null;
+      }
+
+      ensureSiteLayerVisible(status, layer);
+
+      const targetLatLng = marker.getLatLng();
+      const targetZoom = Math.max(map.getZoom(), 15);
+      const alreadyAtTarget =
+        map.getCenter().distanceTo(targetLatLng) < 1 && map.getZoom() === targetZoom;
+
+      if (alreadyAtTarget) {
+        marker.openPopup();
+        return;
+      }
+
+      pendingPopupHandler = () => {
+        pendingPopupHandler = null;
+        if (layer.hasLayer(marker)) {
+          marker.openPopup();
+        }
+      };
+      map.once('moveend', pendingPopupHandler);
+      map.setView(targetLatLng, targetZoom, { animate: true });
+    }
+
     fetch('data/tmobile.json')
       .then(res => {
         if (!res.ok) throw new Error('Could not load data/tmobile.json');
@@ -188,14 +334,25 @@
             .bindPopup(buildPopup(site));
 
           const status = (site.status || 'Active').trim().toLowerCase();
+          let targetLayer = activeLayer;
           if (status === 'future') {
+            targetLayer = futureLayer;
             marker.addTo(futureLayer);
           } else if (status === 'decommissioned') {
+            targetLayer = decommLayer;
             marker.addTo(decommLayer);
           } else {
             marker.addTo(activeLayer);
             bounds.push([lat, lon]);
           }
+
+          allRecords.push({
+            marker,
+            site,
+            status,
+            layer: targetLayer,
+            searchText: buildSearchText(site)
+          });
         });
 
         if (bounds.length > 0) {
@@ -203,6 +360,246 @@
         }
       })
       .catch(err => console.error(err));
+
+    /* Geolocation pin + Center/Nearest toast */
+    let userMarker = null;
+    let userAccuracyCircle = null;
+    let userLatLng = null;
+    let geoWatchId = null;
+    let toastTimer = null;
+    let lastNearestRecord = null;
+
+    const toastEl = document.createElement('div');
+    toastEl.className = 'nearest-toast';
+    toastEl.innerHTML = `
+      <span id="nearest-toast-text"></span>
+      <button type="button" id="nearest-toast-open">Open</button>
+      <button type="button" id="nearest-toast-close" class="toast-close" title="Dismiss">&times;</button>
+    `;
+    document.body.appendChild(toastEl);
+
+    function hideNearestToast() {
+      toastEl.style.display = 'none';
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+    }
+
+    function showNearestToast(record, meters) {
+      lastNearestRecord = record;
+      const { site } = record;
+      const name = site.city_detail ? `${site.city} — ${site.city_detail}` : (site.city || 'Site');
+      const miles = meters / 1609.344;
+      const distText = miles < 0.25 ? `${Math.round(meters * 3.28084)} ft` : `${miles.toFixed(2)} mi`;
+
+      document.getElementById('nearest-toast-text').textContent = `Nearest: ${name} (${distText})`;
+      toastEl.style.display = 'flex';
+
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideNearestToast, 30000);
+    }
+
+    document.getElementById('nearest-toast-open').addEventListener('click', () => {
+      if (lastNearestRecord) {
+        hideNearestToast();
+        focusSiteRecord(lastNearestRecord);
+      }
+    });
+    document.getElementById('nearest-toast-close').addEventListener('click', hideNearestToast);
+
+    function findNearestSite(fromLatLng) {
+      const visibleCandidates = allRecords.filter(r => map.hasLayer(r.layer));
+      const pool = visibleCandidates.length ? visibleCandidates : allRecords;
+      let best = null;
+      let bestDist = Infinity;
+
+      pool.forEach(record => {
+        const d = map.distance(fromLatLng, record.marker.getLatLng());
+        if (d < bestDist) {
+          bestDist = d;
+          best = record;
+        }
+      });
+
+      return best ? { record: best, meters: bestDist } : null;
+    }
+
+    const geoControl = L.control({ position: 'topleft' });
+    geoControl.onAdd = () => {
+      const div = L.DomUtil.create('div', 'geo-controls');
+      div.innerHTML = `
+        <button type="button" id="btn-locate" class="geo-btn" title="Toggle location pin" aria-label="Toggle location pin">📍</button>
+        <button type="button" id="btn-center-nearest" class="geo-btn" title="Center on location &amp; show nearest site" aria-label="Center on location and show nearest site" disabled>🎯</button>
+      `;
+      L.DomEvent.disableClickPropagation(div);
+      return div;
+    };
+    geoControl.addTo(map);
+
+    const locateBtn = document.getElementById('btn-locate');
+    const centerNearestBtn = document.getElementById('btn-center-nearest');
+
+    function stopLocationTracking() {
+      if (geoWatchId !== null) {
+        navigator.geolocation.clearWatch(geoWatchId);
+        geoWatchId = null;
+      }
+      if (userMarker) { map.removeLayer(userMarker); userMarker = null; }
+      if (userAccuracyCircle) { map.removeLayer(userAccuracyCircle); userAccuracyCircle = null; }
+      userLatLng = null;
+      centerNearestBtn.disabled = true;
+      locateBtn.classList.remove('active', 'locating');
+      locateBtn.title = 'Toggle location pin';
+      hideNearestToast();
+    }
+
+    locateBtn.addEventListener('click', () => {
+      if (geoWatchId !== null || userMarker) {
+        stopLocationTracking();
+        return;
+      }
+      if (!('geolocation' in navigator)) return;
+
+      locateBtn.classList.add('active', 'locating');
+      locateBtn.title = 'Locating… (click to cancel)';
+
+      geoWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          userLatLng = L.latLng(latitude, longitude);
+          const icon = L.divIcon({
+            className: '',
+            html: '<div class="user-loc-dot"></div>',
+            iconSize: [14, 14],
+            iconAnchor: [7, 7]
+          });
+
+          if (!userMarker) {
+            userMarker = L.marker(userLatLng, { icon, zIndexOffset: 1000 })
+              .bindPopup(`<b>Your Location</b><br>Accuracy: ±${Math.round(accuracy)} m`)
+              .addTo(map);
+          } else {
+            userMarker.setLatLng(userLatLng);
+            userMarker.setPopupContent(`<b>Your Location</b><br>Accuracy: ±${Math.round(accuracy)} m`);
+          }
+
+          if (!userAccuracyCircle) {
+            userAccuracyCircle = L.circle(userLatLng, {
+              radius: accuracy, color: '#38bdf8', weight: 1, fillOpacity: 0.12
+            }).addTo(map);
+          } else {
+            userAccuracyCircle.setLatLng(userLatLng).setRadius(accuracy);
+          }
+
+          centerNearestBtn.disabled = false;
+          locateBtn.classList.remove('locating');
+          locateBtn.title = 'Location pin active (click to remove)';
+        },
+        (err) => {
+          stopLocationTracking();
+          console.warn('Geolocation error:', err.message);
+        },
+        { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+      );
+    });
+
+    centerNearestBtn.addEventListener('click', () => {
+      if (!userLatLng) return;
+      map.setView(userLatLng, Math.max(map.getZoom(), 13), { animate: true });
+      const nearest = findNearestSite(userLatLng);
+      if (nearest) {
+        showNearestToast(nearest.record, nearest.meters);
+      }
+    });
+
+    /* Bottom-left search box */
+    const searchControl = L.control({ position: 'bottomleft' });
+    searchControl.onAdd = () => {
+      const div = L.DomUtil.create('div', 'search-panel');
+      div.innerHTML = `
+        <div id="site-search-results" class="search-results"></div>
+        <div class="search-input-wrap">
+          <input type="text" id="site-search" class="search-input" placeholder="Search sites..." autocomplete="off" />
+          <button type="button" id="site-search-clear" class="search-clear" title="Clear">&times;</button>
+        </div>
+      `;
+      L.DomEvent.disableClickPropagation(div);
+      L.DomEvent.disableScrollPropagation(div);
+      return div;
+    };
+    searchControl.addTo(map);
+
+    const searchInput = document.getElementById('site-search');
+    const searchClear = document.getElementById('site-search-clear');
+    const searchResults = document.getElementById('site-search-results');
+
+    function renderSearchResults() {
+      const q = searchInput.value.trim().toLowerCase();
+      searchClear.style.display = q ? 'inline-block' : 'none';
+      searchResults.innerHTML = '';
+
+      if (!q) {
+        searchResults.style.display = 'none';
+        return;
+      }
+
+      const matches = allRecords
+        .filter(r => r.searchText.includes(q))
+        .slice(0, 25);
+
+      searchResults.style.display = 'block';
+
+      if (!matches.length) {
+        const empty = document.createElement('div');
+        empty.className = 'search-empty';
+        empty.textContent = 'No matching sites found.';
+        searchResults.appendChild(empty);
+        return;
+      }
+
+      matches.forEach(record => {
+        const { site } = record;
+        const status = (site.status || 'Active').trim();
+        const sClass = status.toLowerCase() === 'future' ? 'status-future'
+                     : status.toLowerCase() === 'decommissioned' ? 'status-decommissioned'
+                     : 'status-active';
+
+        const item = document.createElement('div');
+        item.className = 'search-item';
+
+        const title = document.createElement('div');
+        title.className = 'search-item-title';
+        const nameText = site.city_detail ? `${site.city} — ${site.city_detail}` : (site.city || 'Site');
+        title.innerHTML = `${nameText} <span class="status-badge ${sClass}">${status}</span>`;
+
+        const subParts = [];
+        const bands = getBandsSummary(site);
+        if (bands.length) subParts.push(bands.join('+'));
+        if (site.eNB) subParts.push(`eNB ${site.eNB}`);
+        if (site.gNB) subParts.push(`gNB ${site.gNB}`);
+        if (site.owner) subParts.push(site.owner);
+
+        const sub = document.createElement('div');
+        sub.className = 'search-item-sub';
+        sub.textContent = subParts.join(' • ') || 'No details listed';
+
+        item.append(title, sub);
+        item.addEventListener('click', (e) => {
+          e.stopPropagation();
+          searchResults.style.display = 'none';
+          focusSiteRecord(record);
+        });
+        searchResults.appendChild(item);
+      });
+    }
+
+    searchInput.addEventListener('input', renderSearchResults);
+    searchClear.addEventListener('click', () => {
+      searchInput.value = '';
+      renderSearchResults();
+      searchInput.focus();
+    });
 
     const toggleControl = L.control({ position: 'topright' });
     toggleControl.onAdd = () => {
