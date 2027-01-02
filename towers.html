@@ -25,6 +25,47 @@
     .panel label { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
     .panel hr { border: 0; border-top: 1px solid #e5e7eb; margin: 8px 0; }
 
+    /* Compact icon-only geolocation buttons */
+    .geo-controls {
+      display: flex; flex-direction: column; gap: 4px; align-items: center;
+    }
+    .geo-btn {
+      width: 30px; height: 30px; padding: 0;
+      background: #fff; color: #0f172a; border: 0; border-radius: 6px;
+      font-size: 15px; line-height: 1; cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .geo-btn:hover:not(:disabled) { background: #f1f5f9; }
+    .geo-btn.active { background: #0284c7; color: #fff; }
+    .geo-btn.locating { animation: pulse-geo 1.2s ease-in-out infinite; }
+    .geo-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    @keyframes pulse-geo {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(2, 132, 199, 0.55); }
+      50% { box-shadow: 0 0 0 6px rgba(2, 132, 199, 0); }
+    }
+
+    .user-loc-dot {
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #38bdf8; border: 2px solid #fff;
+      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.35);
+    }
+
+    .nearest-toast {
+      position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 999px; padding: 7px 14px; font-size: 12px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      display: none; align-items: center; gap: 8px; z-index: 1100;
+      max-width: calc(100vw - 32px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .nearest-toast button {
+      background: transparent; border: 0; color: #7dd3fc; font-weight: 600;
+      font-size: 12px; cursor: pointer; padding: 0;
+    }
+    .nearest-toast .toast-close { color: #94a3b8; margin-left: 2px; }
+
     /* Compact search box + upward dropdown in bottomleft */
     .search-panel {
       position: relative;
@@ -543,7 +584,6 @@
         pendingPopupHandler = null;
       }
 
-      // Ensure status toggles allow this tower to be shown
       if (status === 'future') {
         const chk = document.getElementById('chk-future');
         if (chk) chk.checked = true;
@@ -552,7 +592,6 @@
         if (chk) chk.checked = true;
       }
 
-      // Clear carrier filters if they would hide the selected tower
       const activeCurr = getCheckedKeys(CURRENT_CARRIERS);
       if (activeCurr.length > 0 && !activeCurr.some(key => isTrue(tower[key]))) {
         CURRENT_CARRIERS.forEach(c => {
@@ -626,6 +665,159 @@
       })
       .catch(err => console.error(err));
 
+    /* Geolocation pin + Center/Nearest toast */
+    let userMarker = null;
+    let userAccuracyCircle = null;
+    let userLatLng = null;
+    let geoWatchId = null;
+    let toastTimer = null;
+    let lastNearestRecord = null;
+
+    const toastEl = document.createElement('div');
+    toastEl.className = 'nearest-toast';
+    toastEl.innerHTML = `
+      <span id="nearest-toast-text"></span>
+      <button type="button" id="nearest-toast-open">Open</button>
+      <button type="button" id="nearest-toast-close" class="toast-close" title="Dismiss">&times;</button>
+    `;
+    document.body.appendChild(toastEl);
+
+    function hideNearestToast() {
+      toastEl.style.display = 'none';
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+    }
+
+    function showNearestToast(record, meters) {
+      lastNearestRecord = record;
+      const { tower } = record;
+      const name = tower.city_detail ? `${tower.city} — ${tower.city_detail}` : (tower.city || 'Tower');
+      const miles = meters / 1609.344;
+      const distText = miles < 0.25 ? `${Math.round(meters * 3.28084)} ft` : `${miles.toFixed(2)} mi`;
+
+      document.getElementById('nearest-toast-text').textContent = `Nearest: ${name} (${distText})`;
+      toastEl.style.display = 'flex';
+
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideNearestToast, 30000);
+    }
+
+    document.getElementById('nearest-toast-open').addEventListener('click', () => {
+      if (lastNearestRecord) {
+        hideNearestToast();
+        focusTowerRecord(lastNearestRecord);
+      }
+    });
+    document.getElementById('nearest-toast-close').addEventListener('click', hideNearestToast);
+
+    function findNearestTower(fromLatLng) {
+      const candidates = allRecords.filter(r => visibleLayer.hasLayer(r.marker));
+      const pool = candidates.length ? candidates : allRecords;
+      let best = null;
+      let bestDist = Infinity;
+
+      pool.forEach(record => {
+        const d = map.distance(fromLatLng, record.marker.getLatLng());
+        if (d < bestDist) {
+          bestDist = d;
+          best = record;
+        }
+      });
+
+      return best ? { record: best, meters: bestDist } : null;
+    }
+
+    const geoControl = L.control({ position: 'topleft' });
+    geoControl.onAdd = () => {
+      const div = L.DomUtil.create('div', 'geo-controls');
+      div.innerHTML = `
+        <button type="button" id="btn-locate" class="geo-btn" title="Toggle location pin" aria-label="Toggle location pin">📍</button>
+        <button type="button" id="btn-center-nearest" class="geo-btn" title="Center on location &amp; show nearest tower" aria-label="Center on location and show nearest tower" disabled>🎯</button>
+      `;
+      L.DomEvent.disableClickPropagation(div);
+      return div;
+    };
+    geoControl.addTo(map);
+
+    const locateBtn = document.getElementById('btn-locate');
+    const centerNearestBtn = document.getElementById('btn-center-nearest');
+
+    function stopLocationTracking() {
+      if (geoWatchId !== null) {
+        navigator.geolocation.clearWatch(geoWatchId);
+        geoWatchId = null;
+      }
+      if (userMarker) { map.removeLayer(userMarker); userMarker = null; }
+      if (userAccuracyCircle) { map.removeLayer(userAccuracyCircle); userAccuracyCircle = null; }
+      userLatLng = null;
+      centerNearestBtn.disabled = true;
+      locateBtn.classList.remove('active', 'locating');
+      locateBtn.title = 'Toggle location pin';
+      hideNearestToast();
+    }
+
+    locateBtn.addEventListener('click', () => {
+      if (geoWatchId !== null || userMarker) {
+        stopLocationTracking();
+        return;
+      }
+      if (!('geolocation' in navigator)) return;
+
+      locateBtn.classList.add('active', 'locating');
+      locateBtn.title = 'Locating… (click to cancel)';
+
+      geoWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          userLatLng = L.latLng(latitude, longitude);
+          const icon = L.divIcon({
+            className: '',
+            html: '<div class="user-loc-dot"></div>',
+            iconSize: [14, 14],
+            iconAnchor: [7, 7]
+          });
+
+          if (!userMarker) {
+            userMarker = L.marker(userLatLng, { icon, zIndexOffset: 1000 })
+              .bindPopup(`<b>Your Location</b><br>Accuracy: ±${Math.round(accuracy)} m`)
+              .addTo(map);
+          } else {
+            userMarker.setLatLng(userLatLng);
+            userMarker.setPopupContent(`<b>Your Location</b><br>Accuracy: ±${Math.round(accuracy)} m`);
+          }
+
+          if (!userAccuracyCircle) {
+            userAccuracyCircle = L.circle(userLatLng, {
+              radius: accuracy, color: '#38bdf8', weight: 1, fillOpacity: 0.12
+            }).addTo(map);
+          } else {
+            userAccuracyCircle.setLatLng(userLatLng).setRadius(accuracy);
+          }
+
+          centerNearestBtn.disabled = false;
+          locateBtn.classList.remove('locating');
+          locateBtn.title = 'Location pin active (click to remove)';
+        },
+        (err) => {
+          stopLocationTracking();
+          console.warn('Geolocation error:', err.message);
+        },
+        { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+      );
+    });
+
+    centerNearestBtn.addEventListener('click', () => {
+      if (!userLatLng) return;
+      map.setView(userLatLng, Math.max(map.getZoom(), 13), { animate: true });
+      const nearest = findNearestTower(userLatLng);
+      if (nearest) {
+        showNearestToast(nearest.record, nearest.meters);
+      }
+    });
+
+    /* Bottom-left search box */
     const searchControl = L.control({ position: 'bottomleft' });
     searchControl.onAdd = () => {
       const div = L.DomUtil.create('div', 'search-panel');
